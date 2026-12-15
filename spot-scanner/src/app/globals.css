@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+
+html, body { background: #0f1620; }
+body {
+  color: #e7ebf1;
+  font-family: "IBM Plex Sans Arabic", Tahoma, system-ui, sans-serif;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Prices and numbers stay LTR inside RTL text. */
+.num { direction: ltr; unicode-bidi: isolate; font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 2px solid #e0b04a; outline-offset: 2px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

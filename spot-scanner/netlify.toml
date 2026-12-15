@@ -1,0 +1,12 @@
+# Netlify hosts the web UI only. The worker runs on Render and shares the same Neon Postgres.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--no-audit --no-fund"
+
+# Runs Next.js (SSR pages + API routes) on Netlify. Without it .next is served as static files => 404.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

@@ -1,0 +1,48 @@
+# Render Blueprint: Postgres + web service + background worker.
+databases:
+  - name: spot-scanner-db
+    plan: basic-256mb
+    databaseName: spot_scanner
+
+services:
+  - type: web
+    name: spot-scanner-web
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: spot-scanner-db, property: connectionString }
+      - key: BINANCE_BASE_URL
+        value: https://api.binance.com
+      - key: PROMPT_VERSION
+        value: v1
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+
+  - type: worker
+    name: spot-scanner-worker
+    runtime: docker
+    plan: starter
+    dockerCommand: npm run worker
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: spot-scanner-db, property: connectionString }
+      - key: BINANCE_BASE_URL
+        value: https://api.binance.com
+      - key: PROMPT_VERSION
+        value: v1
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

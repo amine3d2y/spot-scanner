@@ -1,0 +1,110 @@
+import { and, eq, inArray } from "drizzle-orm";
+import type { Ticker } from "../binance/types";
+import { getDb } from "../db/client";
+import { signalReviews, signals } from "../db/schema";
+import { getEnv } from "../env";
+import type { OutcomeEvent } from "../outcomes/tracker";
+import { getSettings } from "../settings";
+import { dispatchAlert, type DispatchDeps } from "./dispatcher";
+import * as M from "./messages";
+import { sendTelegram } from "./telegram";
+
+/** Production deps: current settings + Telegram only when token and chat id are configured. */
+export async function getAlertDeps(): Promise<DispatchDeps> {
+  const env = getEnv();
+  const settings = await getSettings();
+  const sender = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID
+    ? (text: string) => sendTelegram(text, { token: env.TELEGRAM_BOT_TOKEN!, chatId: env.TELEGRAM_CHAT_ID! })
+    : undefined;
+  return { db: getDb(), settings, sendTelegram: sender };
+}
+
+/** Alerts must never break a job. */
+export async function safeNotify(name: string, fn: () => Promise<unknown>) {
+  try { await fn(); } catch (e) { console.error(`[alerts:${name}] failed:`, e instanceof Error ? e.message : e); }
+}
+
+const tg = (m: M.Msg) => M.telegramText(m, process.env.APP_URL);
+
+export interface NewSignalInfo extends M.SignalView { id: number; verdict: "BUY_ZONE" | "WATCH" | "NO_TRADE" }
+
+/** Only BUY_ZONE signals at or above the configured confidence page the user. */
+export async function notifyNewSignal(d: DispatchDeps, s: NewSignalInfo) {
+  if (s.verdict !== "BUY_ZONE" || (s.confidence ?? 0) < d.settings.minConfidenceAlert) return null;
+  const m = M.newSignal(s);
+  return dispatchAlert({ type: "NEW_SIGNAL", symbol: s.symbol, signalId: s.id, ...m, key: s.symbol, mode: "cooldown", telegramText: tg(m) }, d);
+}
+
+/** Movers are frequent: alert for 10%+ moves, or 5%+ EARLY moves on strong volume (RVOL >= 2). */
+export const isAlertWorthyMover = (m: M.MoverView) => m.tier >= 10 || (m.class === "EARLY" && (m.rvol ?? 0) >= 2);
+
+export async function notifyNewMovers(d: DispatchDeps, movers: M.MoverView[]) {
+  for (const mv of movers.filter(isAlertWorthyMover)) {
+    const m = M.newMover(mv);
+    await dispatchAlert({ type: "NEW_MOVER", symbol: mv.symbol, ...m, key: mv.symbol, mode: "cooldown", telegramText: tg(m) }, d);
+  }
+}
+
+export async function notifyRegimeChange(d: DispatchDeps, from: string, to: string, reason: string) {
+  const m = M.regimeChange(from, to, reason);
+  return dispatchAlert({ type: "REGIME_CHANGE", ...m, key: "REGIME", mode: "none", telegramText: tg(m) }, d);
+}
+
+const mid = (s: { entryLow: number; entryHigh: number }) => (s.entryLow + s.entryHigh) / 2;
+
+/**
+ * Turns tracker events into alerts, once per signal event. Target/stop alerts are skipped for signals the user
+ * marked IGNORED; entry-zone alerts only for BUY_ZONE signals.
+ */
+export async function notifyOutcomeEvents(d: DispatchDeps, events: OutcomeEvent[]) {
+  const wanted = events.filter((e) => ["ENTERED", "T1", "T2", "T3", "SL"].includes(e.type));
+  if (!wanted.length) return;
+  const ids = [...new Set(wanted.map((e) => e.signalId))];
+  const rows = await d.db.select().from(signals).where(inArray(signals.id, ids));
+  const reviews = await d.db.select().from(signalReviews).where(inArray(signalReviews.signalId, ids));
+  const ignored = new Set(reviews.filter((r) => r.action === "IGNORED").map((r) => r.signalId));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  for (const e of wanted) {
+    const s = byId.get(e.signalId);
+    if (!s || s.entryLow === null || s.entryHigh === null || s.stopLoss === null || s.t1 === null || s.t2 === null || s.t3 === null) continue;
+    const view: M.SignalView = {
+      symbol: s.symbol, strategy: s.strategy, confidence: s.confidence, rr: s.rr, entryLow: s.entryLow, entryHigh: s.entryHigh,
+      stopLoss: s.stopLoss, t1: s.t1, t2: s.t2, t3: s.t3,
+    };
+    const key = `${s.symbol}#${s.id}`;
+    if (e.type === "ENTERED") {
+      if (s.verdict !== "BUY_ZONE") continue;
+      const m = M.entryZone(view, mid(view));
+      await dispatchAlert({ type: "ENTRY_ZONE", symbol: s.symbol, signalId: s.id, ...m, key, mode: "once", telegramText: tg(m) }, d);
+    } else if (!ignored.has(s.id)) {
+      if (e.type === "SL") {
+        const m = M.stopHit(s.symbol, s.stopLoss);
+        await dispatchAlert({ type: "STOP_HIT", symbol: s.symbol, signalId: s.id, ...m, key: `${key}#SL`, mode: "once", telegramText: tg(m) }, d);
+      } else {
+        const n = Number(e.type[1]) as 1 | 2 | 3;
+        const m = M.targetHit(s.symbol, n, [s.t1, s.t2, s.t3][n - 1]!);
+        await dispatchAlert({ type: "TARGET_HIT", symbol: s.symbol, signalId: s.id, ...m, key: `${key}#T${n}`, mode: "once", telegramText: tg(m) }, d);
+      }
+    }
+  }
+}
+
+export const ENTRY_NEAR_PCT = 0.003; // alert when price is within 0.3% above the zone top
+
+/** Live check (ticker price, not closed candles) so the user hears about the zone before the next candle closes. */
+export async function checkEntryZones(d: DispatchDeps, tickers: Ticker[]) {
+  const pending = await d.db.select().from(signals)
+    .where(and(eq(signals.status, "PENDING"), eq(signals.verdict, "BUY_ZONE")));
+  const price = new Map(tickers.map((t) => [t.symbol, t.lastPrice]));
+  for (const s of pending) {
+    const p = price.get(s.symbol);
+    if (p === undefined || s.entryLow === null || s.entryHigh === null || s.stopLoss === null || s.t1 === null) continue;
+    if (!(p <= s.entryHigh * (1 + ENTRY_NEAR_PCT) && p > s.stopLoss)) continue;
+    const m = M.entryZone({
+      symbol: s.symbol, strategy: s.strategy, confidence: s.confidence, rr: s.rr, entryLow: s.entryLow, entryHigh: s.entryHigh,
+      stopLoss: s.stopLoss, t1: s.t1, t2: s.t2 ?? s.t1, t3: s.t3 ?? s.t1,
+    }, p);
+    await dispatchAlert({ type: "ENTRY_ZONE", symbol: s.symbol, signalId: s.id, ...m, key: `${s.symbol}#${s.id}`, mode: "once", telegramText: tg(m) }, d);
+  }
+}
