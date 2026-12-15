@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { createAnthropicClient, type AiClient } from "../ai/analyze";
+import type { AiClient } from "../ai/analyze";
+import { resolveAi } from "../ai/provider";
 import { loadPrompt } from "../ai/prompt-loader";
 import { getBinance } from "../binance";
 import type { BinanceClient } from "../binance/client";
@@ -43,8 +44,9 @@ export async function runScan4h(opts: Scan4hOptions = {}) {
 
   try {
     const env = getEnv();
-    if (!opts.ai && (!env.ANTHROPIC_API_KEY || !env.ANTHROPIC_MODEL)) {
-      await finish("SKIPPED", { error: "ANTHROPIC_API_KEY أو ANTHROPIC_MODEL غير مضبوط" });
+    const resolved = opts.ai ? null : resolveAi(env);
+    if (!opts.ai && !resolved) {
+      await finish("SKIPPED", { error: "اضبط ANTHROPIC_API_KEY+ANTHROPIC_MODEL أو GEMINI_API_KEY+GEMINI_MODEL" });
       return { skipped: "no-ai-config" as const };
     }
     const regime = await getLatestRegime();
@@ -59,8 +61,8 @@ export async function runScan4h(opts: Scan4hOptions = {}) {
 
     const summary = await analyzeCandidates(items, {
       store: createDbStore(),
-      ai: opts.ai ?? createAnthropicClient(env.ANTHROPIC_API_KEY!),
-      model: env.ANTHROPIC_MODEL ?? "",
+      ai: opts.ai ?? resolved!.client,
+      model: resolved?.model ?? env.ANTHROPIC_MODEL ?? "",
       prompt: loadPrompt(env.PROMPT_VERSION),
       regime: { state: regime.state, reducedRisk: policy.reducedRisk },
       minRr: settings.minRr,

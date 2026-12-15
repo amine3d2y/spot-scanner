@@ -9,6 +9,11 @@ const schema = z.object({
   // Anthropic (needed from phase 6; optional until then)
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().optional(),
+  // Google Gemini (alternative to Anthropic; model must support images)
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
+  /** Force a provider when both are configured. */
+  AI_PROVIDER: z.enum(["anthropic", "gemini"]).optional(),
   PROMPT_VERSION: z.string().default("v1"),
   // Binance public API
   BINANCE_BASE_URL: z.string().url().default("https://api.binance.com"),

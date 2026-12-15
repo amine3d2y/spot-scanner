@@ -5,6 +5,7 @@ import { runRegimeIfStale, runRegimeJob } from "./jobs/regime";
 import { startMoversLoop } from "./jobs/movers";
 import { runOutcomesJob } from "./jobs/outcomes";
 import { runScan4hIfMissed, runScan4hJob } from "./jobs/scan-4h";
+import { startHttpServer } from "./http";
 
 /**
  * Registered jobs:
@@ -18,6 +19,16 @@ const safe = (name: string, fn: () => Promise<unknown>) => async () => {
 };
 
 async function main() {
+  // Bind the port FIRST so Render's port scan / health check passes while migrations and the first scan run.
+  const server = startHttpServer();
+  const shutdown = (sig: string) => {
+    console.log(`[worker] ${sig} received, shutting down`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
   const env = getEnv();
   if (!env.WORKER_ENABLED) { console.log("[worker] disabled (WORKER_ENABLED=false)"); return; }
   await runMigrations();
