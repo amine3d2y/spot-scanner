@@ -6,7 +6,7 @@ import { getEnv } from "../env";
 
 /** Applies SQL migrations and makes sure the single settings row exists. */
 export async function runMigrations() {
-  const client = postgres(getEnv().DATABASE_URL, { max: 1 });
+  const client = postgres(getEnv().DATABASE_URL, { max: 1, onnotice: () => {} });
   const db = drizzle(client);
   await migrate(db, { migrationsFolder: "./drizzle" });
   await db.execute(sql`INSERT INTO settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`);

@@ -8,10 +8,10 @@ import { runScan4hIfMissed, runScan4hJob } from "./jobs/scan-4h";
 
 /**
  * Registered jobs:
- *   regime    (phase 3) 4H close + 15s
- *   scan-4h   (phase 4-6) 4H close
- *   movers    (phase 5) every few minutes, code only
- *   outcomes  (phase 7)
+ *   regime + scan-4h  at every 4H close (+15s): market regime, then detectors -> AI -> validation
+ *   movers            every `movers_interval_minutes` (default 3), code only
+ *   outcomes          every 5 minutes: signal tracking + live entry-zone alerts
+ * On boot: migrations, then catch up on anything missed for the current 4H candle.
  */
 const safe = (name: string, fn: () => Promise<unknown>) => async () => {
   try { await fn(); } catch (e) { console.error(`[${name}] failed:`, e instanceof Error ? e.message : e); }

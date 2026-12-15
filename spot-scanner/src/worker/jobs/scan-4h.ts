@@ -1,7 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../../lib/db/client";
-import { scanRuns } from "../../lib/db/schema";
 import { lastClosed4hBoundary } from "../../lib/candles/closed";
+import { hasScanForBoundary, markStaleRuns } from "../../lib/scan/runs";
 import { runScan4h } from "../../lib/scan/scan4h";
 
 let running = false;
@@ -18,10 +17,10 @@ export async function runScan4hJob() {
   } finally { running = false; }
 }
 
-/** On boot: scan the current 4H candle only if it has not been scanned yet. */
+/** On boot: scan the current 4H candle only if it has not been scanned yet (interrupted runs are retried). */
 export async function runScan4hIfMissed() {
-  const boundary = new Date(lastClosed4hBoundary());
-  const done = await getDb().select({ id: scanRuns.id }).from(scanRuns)
-    .where(and(eq(scanRuns.kind, "4H"), eq(scanRuns.candleCloseTime, boundary), inArray(scanRuns.status, ["OK", "RUNNING"]))).limit(1);
-  if (done.length === 0) await runScan4hJob();
+  const db = getDb();
+  const closed = await markStaleRuns(db);
+  if (closed) console.log(`[scan-4h] closed ${closed} interrupted run(s) from a previous worker`);
+  if (!(await hasScanForBoundary(db, new Date(lastClosed4hBoundary())))) await runScan4hJob();
 }
