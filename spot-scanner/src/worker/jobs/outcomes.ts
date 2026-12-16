@@ -13,7 +13,8 @@ export async function runOutcomesJob() {
   try {
     const settings = await getSettings();
     const client = getBinance();
-    const { checked, events } = await trackOutcomes(getDb(), (symbol) => client.getClosedKlines(symbol, "15m", 800), settings.signalExpiryDays);
+    const exec = { fillModel: settings.fillModel, feePct: settings.feePct, slippagePct: settings.slippagePct };
+    const { checked, events } = await trackOutcomes(getDb(), (symbol) => client.getClosedKlines(symbol, "15m", 800), settings.signalExpiryDays, undefined, exec);
     await safeNotify("entry-zones", async () => checkEntryZones(await getAlertDeps(), await client.getTickers()));
     if (events.length) await safeNotify("outcomes", async () => notifyOutcomeEvents(await getAlertDeps(), events));
     if (events.length) console.log(`[outcomes] checked=${checked} events=${events.map((e) => `${e.symbol}:${e.type}`).join(",")}`);

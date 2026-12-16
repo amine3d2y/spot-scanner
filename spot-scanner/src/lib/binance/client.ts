@@ -172,5 +172,28 @@ export class BinanceClient {
       },
     ) as Promise<Candle[]>;
   }
-}
 
+  /**
+   * Closed candles in [startTime, endTime], oldest -> newest, fetched in pages of 1000 (not cached; meant for one-off
+   * historical jobs such as outcome recomputation, where the 800-candle window of getClosedKlines is too short).
+   */
+  async getClosedKlinesRange(symbol: string, interval: Interval, startTime: number, endTime: number): Promise<Candle[]> {
+    const ms = INTERVAL_MS[interval];
+    const out: Candle[] = [];
+    let from = startTime;
+    for (let guard = 0; guard < 200 && from <= endTime; guard++) {
+      const raw = klinesSchema.parse(await this.request("/api/v3/klines", { symbol, interval, startTime: from, endTime, limit: 1000 }));
+      if (!raw.length) break;
+      for (const r of raw) {
+        out.push({
+          openTime: r[0], open: Number(r[1]), high: Number(r[2]), low: Number(r[3]),
+          close: Number(r[4]), volume: Number(r[5]), closeTime: r[6], quoteVolume: Number(r[7]),
+        });
+      }
+      const next = raw[raw.length - 1]![0] + ms;
+      if (raw.length < 1000 || next <= from) break;
+      from = next;
+    }
+    return dropUnclosed(out, this.now());
+  }
+}

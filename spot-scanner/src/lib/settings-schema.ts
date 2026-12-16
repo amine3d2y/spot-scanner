@@ -12,6 +12,9 @@ export const settingsPatchSchema = z.object({
   cooldownMinutes: z.number().int().min(0).max(1440),
   moversIntervalMinutes: z.number().int().min(1).max(60),
   telegramEnabled: z.boolean(),
+  fillModel: z.enum(["MID", "TOUCH"]),
+  feePct: z.number().min(0).max(1),
+  slippagePct: z.number().min(0).max(1),
   alertsEnabled: z.object(Object.fromEntries(ALERT_TYPES.map((t) => [t, z.boolean()])) as Record<(typeof ALERT_TYPES)[number], z.ZodBoolean>).partial().strict(),
 }).partial().strict();
 

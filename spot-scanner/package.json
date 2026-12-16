@@ -9,6 +9,7 @@
     "start": "next start",
     "worker": "tsx src/worker/index.ts",
     "regime:run": "tsx src/worker/run-regime.ts",
+    "outcomes:recompute": "tsx src/worker/run-outcomes-recompute.ts",
     "telegram:test": "tsx src/worker/telegram-test.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -50,6 +50,10 @@ export const settings = pgTable("settings", {
       STOP_HIT: true, NEW_MOVER: true, REGIME_CHANGE: true,
     }),
   telegramEnabled: boolean("telegram_enabled").notNull().default(true),
+  // Outcome execution model (item 5): MID entry + costs by default. TOUCH/0/0 reproduces the legacy evaluation.
+  fillModel: text("fill_model").$type<"MID" | "TOUCH">().notNull().default("MID"),
+  feePct: doublePrecision("fee_pct").notNull().default(0.1),
+  slippagePct: doublePrecision("slippage_pct").notNull().default(0.05),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -130,6 +134,12 @@ export const signalOutcomes = pgTable("signal_outcomes", {
   rResult: doublePrecision("r_result"),
   closedAt: timestamp("closed_at", { withTimezone: true }),
   lastCheckedCandle: timestamp("last_checked_candle", { withTimezone: true }),
+  // Execution model used for this row. Rows written before item 5 are legacy: TOUCH entry, no costs.
+  fillModel: text("fill_model").$type<"MID" | "TOUCH">().notNull().default("TOUCH"),
+  costPct: doublePrecision("cost_pct").notNull().default(0), // fee + slippage per side, in percent
+  // Side-by-side baseline: the same signal evaluated with the legacy model (TOUCH entry, no costs).
+  touchEnteredAt: timestamp("touch_entered_at", { withTimezone: true }),
+  touchRGross: doublePrecision("touch_r_gross"),
 });
 
 export const signalReviews = pgTable("signal_reviews", {

@@ -2,12 +2,25 @@ import type { AnyDb } from "../db/types";
 import { listSignals } from "../signals/queries";
 import { computeStats, type StatRow } from "./compute";
 
+type Outcome = Awaited<ReturnType<typeof listSignals>>[number]["outcome"];
+
+/**
+ * Legacy-model baseline of one outcome. Rows written before the execution-model columns existed (TOUCH, no costs)
+ * ARE the baseline; newer rows carry it in touch_entered_at / touch_r_gross.
+ */
+export function touchBaseline(o: Outcome): Pick<StatRow, "touchEntered" | "rResultTouchGross"> {
+  if (!o) return { touchEntered: false, rResultTouchGross: null };
+  if (o.fillModel === "TOUCH" && o.costPct === 0) return { touchEntered: !!o.enteredZoneAt, rResultTouchGross: o.rResult };
+  return { touchEntered: !!o.touchEnteredAt, rResultTouchGross: o.touchRGross };
+}
+
 export async function getStats(db: AnyDb) {
   const items = await listSignals(db, { limit: 5000 });
   const rows: StatRow[] = items.map(({ signal: s, outcome: o, review: r }) => ({
     status: s.status, verdict: s.verdict, strategy: s.strategy, regimeState: s.regimeState, confidence: s.confidence,
     entered: !!o?.enteredZoneAt, rResult: o?.rResult ?? null, durationMinutes: o?.durationMinutes ?? null,
     review: r?.action ?? null,
+    ...touchBaseline(o),
   }));
   return computeStats(rows);
 }

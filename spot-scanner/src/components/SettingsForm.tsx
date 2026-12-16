@@ -5,6 +5,8 @@ import { ALERT_TYPES, settingsPatchSchema } from "@/lib/settings-schema";
 export interface SettingsValues {
   minQuoteVolume: number; minRr: number; minConfidenceAlert: number; dailyAiCap: number; signalExpiryDays: number;
   cooldownMinutes: number; moversIntervalMinutes: number; telegramEnabled: boolean; alertsEnabled: Record<string, boolean>;
+  // Outcome execution model. Optional so older callers keep compiling; the form falls back to the defaults.
+  fillModel?: "MID" | "TOUCH"; feePct?: number; slippagePct?: number;
 }
 
 const NUM_FIELDS: Array<{ key: keyof SettingsValues; label: string; hint: string; step?: number }> = [
@@ -15,6 +17,10 @@ const NUM_FIELDS: Array<{ key: keyof SettingsValues; label: string; hint: string
   { key: "signalExpiryDays", label: "صلاحية الإشارة (أيام)", hint: "بعدها تصبح منتهية (EXPIRED)." },
   { key: "cooldownMinutes", label: "فترة الهدوء بين التنبيهات (دقائق)", hint: "لنفس العملة ونفس النوع." },
   { key: "moversIntervalMinutes", label: "فاصل مسح الصاعدة (دقائق)", hint: "يُطبَّق بعد الدورة الحالية بلا إعادة تشغيل." },
+];
+const COST_FIELDS: Array<{ key: "feePct" | "slippagePct"; label: string; hint: string; fallback: number }> = [
+  { key: "feePct", label: "الرسوم لكل جهة (%)", hint: "تُخصم من R عند الدخول وعند كل خروج. من 0 إلى 1.", fallback: 0.1 },
+  { key: "slippagePct", label: "الانزلاق لكل جهة (%)", hint: "تُخصم من R بالطريقة نفسها. من 0 إلى 1.", fallback: 0.05 },
 ];
 const ALERT_LABEL: Record<string, string> = {
   NEW_SIGNAL: "إشارة جديدة", ENTRY_ZONE: "وصول منطقة الدخول", TARGET_HIT: "تحقق هدف", STOP_HIT: "ضرب الوقف",
@@ -50,6 +56,33 @@ export default function SettingsForm({ initial }: { initial: SettingsValues }) {
             <input
               type="number" inputMode="decimal" step={f.step ?? 1} dir="ltr" required
               value={Number.isFinite(v[f.key] as number) ? (v[f.key] as number) : ""}
+              onChange={(e) => setV({ ...v, [f.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
+              className="num mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
+            />
+            <span className="mt-1 block text-xs text-mute">{f.hint}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <fieldset className="grid gap-4 rounded-lg border border-line bg-panel p-4 sm:grid-cols-2">
+        <legend className="px-2 text-sm font-medium">نموذج تقييم النتائج</legend>
+        <label className="block text-sm sm:col-span-2">
+          <span className="block">نموذج الدخول</span>
+          <select
+            value={v.fillModel ?? "MID"} onChange={(e) => setV({ ...v, fillModel: e.target.value as "MID" | "TOUCH" })}
+            className="mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
+          >
+            <option value="MID">MID — الدخول عند وصول السعر لمنتصف المنطقة (الأدق)</option>
+            <option value="TOUCH">TOUCH — الدخول بلمس أي جزء من المنطقة (متفائل، للمقارنة)</option>
+          </select>
+          <span className="mt-1 block text-xs text-mute">يؤثر على الإشارات الجديدة والمفتوحة. لإعادة حساب كل التاريخ شغّل npm run outcomes:recompute.</span>
+        </label>
+        {COST_FIELDS.map((f) => (
+          <label key={f.key} className="block text-sm">
+            <span className="block">{f.label}</span>
+            <input
+              type="number" inputMode="decimal" step={0.01} min={0} max={1} dir="ltr" required
+              value={Number.isFinite(v[f.key] ?? f.fallback) ? (v[f.key] ?? f.fallback) : ""}
               onChange={(e) => setV({ ...v, [f.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
               className="num mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
             />

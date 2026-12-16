@@ -1,4 +1,4 @@
-import type { Bucket, Stats } from "@/lib/stats/compute";
+import type { Bucket, Comparison, Stats } from "@/lib/stats/compute";
 
 const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(0)}%`);
 const r2 = (x: number | null) => (x === null ? "—" : (x > 0 ? "+" : "") + x.toFixed(2));
@@ -19,6 +19,40 @@ function Table({ title, rows }: { title: string; rows: Array<[string, Bucket]> }
               <td className="py-1 text-start font-sans">{k}</td>
               <td>{b.n}</td><td>{pct(b.winRate)}</td>
               <td className={b.avgR === null ? "" : b.avgR > 0 ? "text-up" : "text-down"}>{r2(b.avgR)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BiasTable({ cmp, byStrategy }: { cmp: Comparison; byStrategy: Array<[string, Comparison]> }) {
+  const rows: Array<[string, Comparison]> = [["الإجمالي", cmp], ...byStrategy];
+  return (
+    <div className="rounded-lg border border-line bg-panel p-4">
+      <h3 className="mb-1 text-sm font-medium">حجم التحيّز المتفائل: نموذج الدخول مع الرسوم مقابل اللمس بلا رسوم</h3>
+      <p className="mb-2 text-xs leading-6 text-mute">
+        «المعدَّل» = نموذج التنفيذ الحالي (MID مع الرسوم والانزلاق افتراضياً). «اللمس» = الطريقة القديمة بلا رسوم. المجموعتان قد تختلفان في عدد الصفقات لأن MID يدخل أقل.
+      </p>
+      <table className="w-full text-sm">
+        <thead className="text-xs text-mute">
+          <tr>
+            <th className="py-1 text-start font-normal"></th>
+            <th className="font-normal">صفقات (معدَّل)</th><th className="font-normal">متوسط R (معدَّل)</th>
+            <th className="font-normal">صفقات (لمس)</th><th className="font-normal">متوسط R (لمس)</th>
+            <th className="font-normal">الفرق (لمس − معدَّل)</th>
+          </tr>
+        </thead>
+        <tbody className="num text-center">
+          {rows.map(([k, c]) => (
+            <tr key={k} className="border-t border-line">
+              <td className="py-1 text-start font-sans">{STRATEGY_LABEL[k] ?? k}</td>
+              <td>{c.adjusted.n}</td>
+              <td className={c.adjusted.avgR === null ? "" : c.adjusted.avgR > 0 ? "text-up" : "text-down"}>{r2(c.adjusted.avgR)}</td>
+              <td>{c.touchGross.n}</td>
+              <td className={c.touchGross.avgR === null ? "" : c.touchGross.avgR > 0 ? "text-up" : "text-down"}>{r2(c.touchGross.avgR)}</td>
+              <td>{r2(c.biasR)}</td>
             </tr>
           ))}
         </tbody>
@@ -60,6 +94,7 @@ export default function StatsPanel({ stats }: { stats: Stats }) {
         <Table title="حسب الثقة" rows={Object.entries(stats.byConfidence)} />
         <Table title="حسب مراجعتي" rows={(Object.keys(REVIEW_LABEL) as Array<keyof typeof REVIEW_LABEL>).map((k) => [REVIEW_LABEL[k], stats.byReview[k]])} />
       </div>
+      <BiasTable cmp={stats.comparison.overall} byStrategy={Object.entries(stats.comparison.byStrategy)} />
     </section>
   );
 }

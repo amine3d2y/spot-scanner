@@ -5,14 +5,33 @@ import type { Candle } from "../candles/types";
  * candle, so the result is deterministic and idempotent (no incremental state to corrupt).
  *
  * Conventions (all conservative):
- *  - Entry happens when a candle trades into the entry zone. On that same candle only the stop is
- *    checked (targets are checked from the next candle), because the intra-candle order is unknown.
+ *  - Entry happens per `exec.fillModel`:
+ *      MID   = a candle trades down to the zone midpoint or below (a limit buy at the midpoint fills; the
+ *              default for new evaluations, because R is measured from the midpoint);
+ *      TOUCH = a candle trades into any part of the zone (the legacy, optimistic model, kept for comparison).
+ *    On the entry candle only the stop is checked (targets are checked from the next candle), because the
+ *    intra-candle order is unknown.
  *  - If one candle touches both the stop and a target, the stop is assumed to come first.
  *  - R is measured from the entry-zone midpoint (same convention as computeRR).
  *  - The position is split in 3 equal parts that exit at T1/T2/T3; parts still open exit at the stop (-1R)
  *    or, on expiry, at the last close.
  *  - Not entered and price hits the stop first => INVALIDATED; hits T1 first => MISSED. Both close as EXPIRED.
+ *  - Costs: each of the 3 parts pays fee+slippage on entry and on its exit (targets, stop and expiry mark-to-market):
+ *    net R of a part = (exit*(1-c) - mid*(1+c)) / (mid - stop), c = (feePct + slippagePct) / 100 (percent -> fraction).
+ *    The R denominator stays nominal (mid - stop), so a stop exit is slightly worse than -1R.
  */
+export type FillModel = "MID" | "TOUCH";
+export interface ExecOptions {
+  fillModel: FillModel;
+  /** Percent per side, e.g. 0.1 = 0.1%. */
+  feePct: number;
+  /** Percent per side, e.g. 0.05 = 0.05%. */
+  slippagePct: number;
+}
+/** The pre-fix behaviour (touch entry, no costs). Used as the default of the pure function and as the comparison baseline. */
+export const LEGACY_EXEC: ExecOptions = { fillModel: "TOUCH", feePct: 0, slippagePct: 0 };
+export const isLegacyExec = (e: ExecOptions) => e.fillModel === "TOUCH" && e.feePct === 0 && e.slippagePct === 0;
+
 export interface TrackedSignal {
   createdAt: number;        // ms
   candleCloseTime: number;  // ms: candles after this one are "the future"
@@ -34,20 +53,30 @@ export interface OutcomeState {
   maxAdversePct: number | null;
   rResult: number | null;
   lastCheckedCandle: number | null;
+  /** Execution model this result was computed with. */
+  fillModel: FillModel;
+  /** Total cost per side in percent (fee + slippage). */
+  costPct: number;
 }
 
-export function evaluateSignal(sig: TrackedSignal, candles: Candle[], now: number, expiryDays: number): OutcomeState {
+export function evaluateSignal(
+  sig: TrackedSignal, candles: Candle[], now: number, expiryDays: number, exec: ExecOptions = LEGACY_EXEC,
+): OutcomeState {
   const { entryLow: eL, entryHigh: eH, stopLoss: sl } = sig;
   const mid = (eL + eH) / 2;
   const R = mid - sl;
   const targets = [sig.t1, sig.t2, sig.t3];
-  const rOf = (p: number) => (p - mid) / R;
+  const costPct = exec.feePct + exec.slippagePct;
+  const cost = costPct / 100;
+  /** Net R of one part that exits at price p (entry at the midpoint). With no costs this is (p - mid) / R. */
+  const rOf = (p: number) => (p * (1 - cost) - mid * (1 + cost)) / R;
+  const rStop = rOf(sl); // exactly -1 when there are no costs
   const expiresAt = sig.createdAt + expiryDays * 86_400_000;
 
   const s: OutcomeState = {
     status: "PENDING", enteredAt: null, hitT1: null, hitT2: null, hitT3: null, hitSl: null,
     firstEvent: null, closedAt: null, durationMinutes: null, maxFavorablePct: null, maxAdversePct: null,
-    rResult: null, lastCheckedCandle: null,
+    rResult: null, lastCheckedCandle: null, fillModel: exec.fillModel, costPct: Math.round(costPct * 1e6) / 1e6,
   };
   const hits: Array<number | null> = [null, null, null];
   let maxHigh = -Infinity, minLow = Infinity, lastClose = mid;
@@ -61,7 +90,7 @@ export function evaluateSignal(sig: TrackedSignal, candles: Candle[], now: numbe
   const rWithSl = () => {
     // hit parts exit at their targets, the rest at -1R
     let sum = 0;
-    for (let i = 0; i < 3; i++) sum += hits[i] !== null ? rOf(targets[i]!) : -1;
+    for (let i = 0; i < 3; i++) sum += hits[i] !== null ? rOf(targets[i]!) : rStop;
     return sum / 3;
   };
 
@@ -72,11 +101,11 @@ export function evaluateSignal(sig: TrackedSignal, candles: Candle[], now: numbe
     lastClose = c.close;
 
     if (s.enteredAt === null) {
-      const touches = c.low <= eH && c.high >= eL;
+      const touches = exec.fillModel === "MID" ? c.low <= mid : c.low <= eH && c.high >= eL;
       if (touches) {
         s.enteredAt = c.closeTime; s.status = "OPEN";
         minLow = c.low;
-        if (c.low <= sl) { s.hitSl = c.closeTime; s.firstEvent = "SL"; close("LOST", c.closeTime, "SL", -1); break; }
+        if (c.low <= sl) { s.hitSl = c.closeTime; s.firstEvent = "SL"; close("LOST", c.closeTime, "SL", rStop); break; }
         continue;
       }
       if (c.low <= sl) { close("EXPIRED", c.closeTime, "INVALIDATED", null); break; }
