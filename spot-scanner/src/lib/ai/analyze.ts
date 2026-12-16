@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Candidate } from "../detectors/types";
 import { allowedPrices } from "./validate";
 import type { LoadedPrompt } from "./prompt-loader";
+import type { MarketSnapshot } from "./market-snapshot";
 import { parseAiText, type AiOutput } from "./schema";
 
 export interface AiRequest { model: string; system: string; userText: string; imagePng: Buffer; maxTokens: number }
@@ -34,7 +35,7 @@ export function createAnthropicClient(apiKey: string): AiClient {
 export interface RegimeInfo { state: string; reducedRisk: boolean }
 
 /** The facts the model sees. Prices come only from the code. */
-export function buildUserPayload(c: Candidate, regime: RegimeInfo) {
+export function buildUserPayload(c: Candidate, regime: RegimeInfo, snapshot?: MarketSnapshot) {
   return {
     symbol: c.symbol,
     timeframe: c.timeframe,
@@ -56,6 +57,8 @@ export function buildUserPayload(c: Candidate, regime: RegimeInfo) {
     conditions_missing: c.conditionsMissing,
     base_confidence: c.baseConfidence,
     allowed_prices: allowedPrices(c),
+    // Context only. Never merged into allowed_prices.
+    ...snapshot,
   };
 }
 
@@ -63,9 +66,9 @@ export interface AnalyzeResult { output: AiOutput; tokensIn: number; tokensOut: 
 
 /** One call; on malformed/invalid JSON, one retry that quotes the error back to the model. */
 export async function analyzeCandidate(
-  ai: AiClient, model: string, prompt: LoadedPrompt, c: Candidate, regime: RegimeInfo, imagePng: Buffer, maxAttempts = 2,
+  ai: AiClient, model: string, prompt: LoadedPrompt, c: Candidate, regime: RegimeInfo, imagePng: Buffer, maxAttempts = 2, snapshot?: MarketSnapshot,
 ): Promise<AnalyzeResult> {
-  const base = `حلّل هذا الإعداد وأجب بـ JSON فقط.\n${JSON.stringify(buildUserPayload(c, regime))}`;
+  const base = `حلّل هذا الإعداد وأجب بـ JSON فقط.\n${JSON.stringify(buildUserPayload(c, regime, snapshot))}`;
   let userText = base, tokensIn = 0, tokensOut = 0, lastErr = "";
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const res = await ai.complete({ model, system: prompt.system, userText, imagePng, maxTokens: 1500 });

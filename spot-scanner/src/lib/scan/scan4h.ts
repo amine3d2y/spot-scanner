@@ -27,7 +27,7 @@ export async function collectCandidates(client: BinanceClient, symbols: string[]
     try {
       const [c4h, c1h] = await Promise.all([client.getClosedKlines(symbol, "4h", 250), client.getClosedKlines(symbol, "1h", 100)]);
       scanned++;
-      for (const candidate of detectCandidates({ symbol, c4h, c1h, policy, minRr }).candidates) items.push({ candidate, c4h });
+      for (const candidate of detectCandidates({ symbol, c4h, c1h, policy, minRr }).candidates) items.push({ candidate, c4h, c1h });
     } catch { /* one failing symbol must not stop the scan */ }
   }));
   return { items, scanned };

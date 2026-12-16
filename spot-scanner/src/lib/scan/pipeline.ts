@@ -1,6 +1,7 @@
 import { validateAiOutput } from "../ai/validate";
 import { analyzeCandidate, type AiClient, type RegimeInfo } from "../ai/analyze";
 import { renderChartPng } from "../ai/chart-image";
+import { buildMarketSnapshot } from "../ai/market-snapshot";
 import type { LoadedPrompt } from "../ai/prompt-loader";
 import type { Candle } from "../candles/types";
 import type { Candidate } from "../detectors/types";
@@ -43,7 +44,7 @@ export interface PipelineDeps {
   onSignal?: (info: { id: number; candidate: Candidate; signal: ValidatedSignal }) => Promise<void>;
 }
 
-export interface PipelineItem { candidate: Candidate; c4h: Candle[] }
+export interface PipelineItem { candidate: Candidate; c4h: Candle[]; c1h: Candle[] }
 
 export interface PipelineSummary {
   analyzed: number; ok: number; noTrade: number; rejected: number;
@@ -59,7 +60,7 @@ export async function analyzeCandidates(items: PipelineItem[], d: PipelineDeps):
   const s: PipelineSummary = { analyzed: 0, ok: 0, noTrade: 0, rejected: 0, duplicates: 0, capped: 0, errors: 0, aiCalls: 0 };
   let used = await d.store.todayCalls();
 
-  for (const { candidate: c, c4h } of rankCandidates(items)) {
+  for (const { candidate: c, c4h, c1h } of rankCandidates(items)) {
     if (used >= d.dailyCap) { s.capped++; continue; }
     const id = await d.store.claim(c, {
       regimeState: d.regime.state, reducedRisk: d.regime.reducedRisk, promptVersion: d.prompt.version, model: d.model,
@@ -68,7 +69,8 @@ export async function analyzeCandidates(items: PipelineItem[], d: PipelineDeps):
 
     try {
       const png = renderChartPng(c4h, c);
-      const r = await analyzeCandidate(d.ai, d.model, d.prompt, c, d.regime, png);
+      const snapshot = d.prompt.marketSnapshot ? buildMarketSnapshot(c4h, c1h) : undefined;
+      const r = await analyzeCandidate(d.ai, d.model, d.prompt, c, d.regime, png, 2, snapshot);
       used += r.attempts; s.aiCalls += r.attempts; s.analyzed++;
       await d.store.addUsage(r.attempts, r.tokensIn, r.tokensOut);
 

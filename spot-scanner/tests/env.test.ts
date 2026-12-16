@@ -6,7 +6,10 @@ describe("parseEnv", () => {
     const e = parseEnv({ DATABASE_URL: "postgres://x" });
     expect(e.BINANCE_BASE_URL).toBe("https://api.binance.com");
     expect(e.WORKER_ENABLED).toBe(true);
-    expect(e.PROMPT_VERSION).toBe("v1");
+    expect(e.PROMPT_VERSION).toBe("v2");
+  });
+  it("keeps v1 selectable", () => {
+    expect(parseEnv({ DATABASE_URL: "x", PROMPT_VERSION: "v1" }).PROMPT_VERSION).toBe("v1");
   });
   it("parses booleans", () => {
     expect(parseEnv({ DATABASE_URL: "x", WORKER_ENABLED: "false" }).WORKER_ENABLED).toBe(false);

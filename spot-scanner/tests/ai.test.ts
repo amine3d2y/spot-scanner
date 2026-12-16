@@ -4,6 +4,10 @@ import { loadPrompt } from "@/lib/ai/prompt-loader";
 import { allowedPrices, validateAiOutput, LOW_CONFIDENCE_CAP } from "@/lib/ai/validate";
 import { analyzeCandidate, buildUserPayload, type AiClient } from "@/lib/ai/analyze";
 import { renderChartPng } from "@/lib/ai/chart-image";
+import { buildMarketSnapshot } from "@/lib/ai/market-snapshot";
+import { ema } from "@/lib/indicators/ema";
+import { rsi } from "@/lib/indicators/rsi";
+import type { Candle } from "@/lib/candles/types";
 import { analyzeCandidates, rankCandidates, type SignalPatch, type SignalStore } from "@/lib/scan/pipeline";
 import type { Candidate } from "@/lib/detectors/types";
 import { computeRR } from "@/lib/detectors/levels";
@@ -153,7 +157,7 @@ const deps = (m: ReturnType<typeof memoryStore>, ai: AiClient, over = {}) => ({
   store: m.store, ai, model: "m", prompt, regime, minRr: 2, dailyCap: 40, ...over,
 });
 const candles = fromCloses(zigzag(260, 100, 0.001), { rangePct: 0.01 });
-const item = (o: Partial<Candidate> = {}) => ({ candidate: cand(o), c4h: candles });
+const item = (o: Partial<Candidate> = {}) => ({ candidate: cand(o), c4h: candles, c1h: [] as Candle[] });
 
 describe("analyzeCandidates (pipeline)", () => {
   it("stores a valid signal as PENDING", async () => {
@@ -221,5 +225,109 @@ describe("analyzeCandidates (pipeline)", () => {
   it("rankCandidates orders by rvol then rr", () => {
     const r = rankCandidates([item({ rvol: 1, rr: 5 }), item({ rvol: 3, rr: 2 }), item({ rvol: 3, rr: 4 })]);
     expect(r.map((x) => [x.candidate.rvol, x.candidate.rr])).toEqual([[3, 4], [3, 2], [1, 5]]);
+  });
+});
+
+describe("market snapshot (OHLCV for the model)", () => {
+  const H = 3_600_000;
+  const T0 = Date.UTC(2026, 0, 1);
+  const series = (n: number, step: number, start = T0): Candle[] =>
+    Array.from({ length: n }, (_, i) => {
+      const close = Number((97000 + Math.sin(i / 5) * 800).toFixed(2));
+      return {
+        openTime: start + i * step, closeTime: start + (i + 1) * step - 1,
+        open: Number((close - 12.34).toFixed(2)), high: Number((close + 156.78).toFixed(2)),
+        low: Number((close - 189.01).toFixed(2)), close, volume: 1234.56789, quoteVolume: 1,
+      };
+    });
+  const c4h = series(250, 4 * H);
+  const asOf = c4h.at(-1)!.closeTime;
+  const c1h = series(100, H, asOf + 1 - 100 * H);
+  const snap = buildMarketSnapshot(c4h, c1h);
+
+  it("takes the last 48 4h and 24 1h candles as [openTime,o,h,l,c,v]", () => {
+    expect(snap.recent_candles_4h).toHaveLength(48);
+    expect(snap.recent_candles_1h).toHaveLength(24);
+    const k = c4h.at(-1)!;
+    expect(snap.recent_candles_4h.at(-1)).toEqual([k.openTime, k.open, k.high, k.low, k.close, 1234.57]);
+    expect(snap.recent_candles_1h[0]![0]).toBe(c1h.at(-24)!.openTime);
+  });
+  it("rounds to the price's own precision, including very small prices", () => {
+    const tiny = [{ ...c4h[0]!, open: 0.00001234, high: 0.00001301, low: 0.00001199, close: 0.0000128 }];
+    expect(buildMarketSnapshot(tiny, []).recent_candles_4h[0]!.slice(1, 5)).toEqual([0.00001234, 0.00001301, 0.00001199, 0.0000128]);
+    const noisy = [{ ...c4h[0]!, open: 0.1 + 0.2, high: 0.4, low: 0.2, close: 0.35 }];
+    expect(buildMarketSnapshot(noisy, []).recent_candles_4h[0]!.slice(1, 5)).toEqual([0.3, 0.4, 0.2, 0.35]);
+  });
+  it("adds the last 12 ema50 / rsi14 values, warmed up on the full history", () => {
+    const closes = c4h.map((c) => c.close);
+    expect(snap.ema50_4h).toEqual(ema(closes, 50).slice(-12).map((v) => Number(v.toFixed(2))));
+    expect(snap.rsi14_4h).toEqual(rsi(closes).slice(-12).map((v) => Number(v.toFixed(1))));
+    expect(snap.ema50_1h).toHaveLength(12);
+    expect(snap.rsi14_1h).toHaveLength(12);
+  });
+  it("omits indicators that are not ready", () => {
+    const short = buildMarketSnapshot(c4h.slice(-40), []);
+    expect(short).not.toHaveProperty("ema50_4h");
+    expect(short.rsi14_4h).toHaveLength(12);
+    expect(short).not.toHaveProperty("ema50_1h");
+    expect(short).not.toHaveProperty("rsi14_1h");
+  });
+  it("builds with empty input", () => {
+    expect(buildMarketSnapshot([], [])).toEqual({ recent_candles_4h: [], recent_candles_1h: [] });
+  });
+  it("ignores 1h candles that closed after the last 4h candle (no look-ahead)", () => {
+    const later = series(3, H, asOf + 1);
+    expect(buildMarketSnapshot(c4h, [...c1h, ...later])).toEqual(snap);
+  });
+  it("builds the full payload and logs its approximate size", () => {
+    const before = JSON.stringify(buildUserPayload(cand(), regime)).length;
+    const after = JSON.stringify(buildUserPayload(cand(), regime, snap)).length;
+    console.info(`[payload size] v1: ${before} chars, v2: ${after} chars, added: ${after - before}`);
+    expect(after).toBeGreaterThan(before);
+    expect(after).toBeLessThan(10_000);
+  });
+  it("does not add candle prices to allowed_prices", () => {
+    expect(buildUserPayload(cand(), regime, snap).allowed_prices).toEqual(allowedPrices(cand()));
+  });
+
+  describe("validate stays the gate", () => {
+    const withStop = (stop: number) => validateAiOutput(parseAiText(goodJson({ stop_loss: stop, rr: null })), cand(), 2);
+    it("rejects a price taken from a candle and not from allowed_prices", () => {
+      const low = 95.6;
+      const s = buildMarketSnapshot([{ ...c4h[0]!, open: 97, high: 98.5, low, close: 97.5 }], []);
+      expect(s.recent_candles_4h[0]![3]).toBe(low);
+      expect(allowedPrices(cand())).not.toContain(low);
+      expect(withStop(low)).toEqual({ ok: false, reason: expect.stringContaining("stop_loss") });
+    });
+    // Known gap, documented on purpose: validate matches with a tolerance and keeps the model's
+    // number as is, so a candle price *near* an allowed price passes. Update this test if
+    // validate.ts is changed to snap or to require exact matches.
+    it("KNOWN GAP: a candle price within the tolerance of an allowed price is accepted unchanged", () => {
+      const r = withStop(95.19);
+      expect(allowedPrices(cand())).not.toContain(95.19);
+      expect(r.ok && r.signal.stopLoss).toBe(95.19);
+    });
+  });
+});
+
+describe("prompt versions and the payload they get", () => {
+  const sentBy = async (version: string) => {
+    let text = "";
+    const ai: AiClient = { async complete(r) { text = r.userText; return { text: goodJson(), tokensIn: 1, tokensOut: 1 }; } };
+    await analyzeCandidates([{ ...item(), c1h: candles }], deps(memoryStore(), ai, { prompt: loadPrompt(version) }));
+    return text;
+  };
+  it("v2 loads with the context-only rule and asks for the snapshot", () => {
+    const p = loadPrompt("v2");
+    expect(p.marketSnapshot).toBe(true);
+    expect(p.system).toContain("الشموع للسياق والفهم فقط");
+  });
+  it("v2 sends the candles through the pipeline", async () => {
+    const t = await sentBy("v2");
+    expect(t).toContain('"recent_candles_4h":[[');
+    expect(t).toContain('"recent_candles_1h":');
+  });
+  it("v1 sends exactly the old payload", async () => {
+    expect(await sentBy("v1")).toBe(`حلّل هذا الإعداد وأجب بـ JSON فقط.\n${JSON.stringify(buildUserPayload(cand(), regime))}`);
   });
 });
