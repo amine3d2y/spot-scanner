@@ -3,10 +3,9 @@ import type { Candle } from "../candles/types";
 import type { Strategy } from "../detectors/types";
 import { buildFreePayload } from "./payload";
 import { freeModePolicy, type FreeRegime } from "./policy";
-import { parseFreeAiText } from "./schema";
+import { parseFreeAiText, type FreeAiOutput } from "./schema";
 import { validateFreeOutput, type ValidatedFreeSignal } from "./validate";
 import { renderFreeChartPng } from "../ai/chart-image-free";
-import type { FreeStrategy } from "./types";
 import { toStoredFreeStrategy } from "./strategy-map";
 
 export class FreeParseError extends Error {
@@ -63,7 +62,7 @@ export async function analyzeFreeSymbol(input: {
 
   const base = `حلّل السوق بحرية وأجب JSON فقط.\n${JSON.stringify(payload)}`;
   let userText = base, tokensIn = 0, tokensOut = 0;
-  let output;
+  let output: FreeAiOutput | undefined;
   let attempts = 0;
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
