@@ -67,8 +67,10 @@ export function validateFreeOutput(
   if (mid < price * (1 - MAX_ENTRY_BELOW_PRICE)) return { ok: false, reason: "منطقة الدخول بعيدة جداً أسفل السعر الحالي" };
 
   const modelTargets = [ai.t1, ai.t2, ai.t3];
-  const targetsValid = modelTargets.every((v): v is number => v !== null)
-    && modelTargets.every((v, i) => matches(v, allowed, tol) && v > high && (i === 0 || v > modelTargets[i - 1]!));
+  const targetsValid = modelTargets.every((v, i) =>
+    v !== null && matches(v, allowed, tol) && v > high &&
+    (i === 0 || (modelTargets[i - 1] !== null && v > modelTargets[i - 1]!)),
+  );
   let targets: [number, number, number], targetsSource: "MODEL" | "CODE";
   if (targetsValid) {
     targets = modelTargets as [number, number, number];
