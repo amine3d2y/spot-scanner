@@ -17,7 +17,9 @@ import {
 
 export const regimeState = pgEnum("regime_state", ["BULL", "NEUTRAL", "BEAR", "RISKY"]);
 export const tradeable = pgEnum("tradeable", ["YES", "CAUTION", "NO"]);
-export const strategyEnum = pgEnum("strategy", ["A", "B", "C", "D", "MOVER"]);
+// E (BOUNCE) and X (OTHER) are used only by the FREE mode.
+export const strategyEnum = pgEnum("strategy", ["A", "B", "C", "D", "MOVER", "E", "X"]);
+export const signalMode = pgEnum("signal_mode", ["CODE_REVIEW", "FREE"]);
 export const verdictEnum = pgEnum("verdict", ["BUY_ZONE", "WATCH", "NO_TRADE"]);
 export const signalStatus = pgEnum("signal_status", [
   "PENDING", "OPEN", "WON", "LOST", "EXPIRED", "REJECTED", "NO_TRADE",
@@ -57,6 +59,13 @@ export const settings = pgTable("settings", {
   // 4H scan coverage (item 3): how many symbols (by volume) are scanned, and how many kline requests run at once.
   scanTopN: integer("scan_top_n").notNull().default(150),
   scanConcurrency: integer("scan_concurrency").notNull().default(10),
+  // FREE analysis mode (item 9). Off by default.
+  freeModeEnabled: boolean("free_mode_enabled").notNull().default(false),
+  freeDailyAiCap: integer("free_daily_ai_cap").notNull().default(60),
+  freeChartBars: integer("free_chart_bars").notNull().default(80),
+  prefilterLevel: text("prefilter_level").$type<"OFF" | "LOOSE" | "STRICT">().notNull().default("LOOSE"),
+  freeDefaultRecheckCandles: integer("free_default_recheck_candles").notNull().default(2),
+  freeMaxRecheckCandles: integer("free_max_recheck_candles").notNull().default(6),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -94,6 +103,7 @@ export const signals = pgTable("signals", {
   candleCloseTime: timestamp("candle_close_time", { withTimezone: true }).notNull(),
   strategy: strategyEnum("strategy").notNull(),
   strategyName: text("strategy_name"),
+  mode: signalMode("mode").notNull().default("CODE_REVIEW"),
   regimeId: integer("regime_id").references(() => marketRegimes.id),
   regimeState: regimeState("regime_state"),
   reducedRisk: boolean("reduced_risk").notNull().default(false),
@@ -120,8 +130,8 @@ export const signals = pgTable("signals", {
   rvol: doublePrecision("rvol"),
   distFromSupport: doublePrecision("dist_from_support"),
 }, (t) => [
-  // Never analyse the same symbol/strategy twice on the same closed candle.
-  uniqueIndex("signals_symbol_tf_close_strategy_uq").on(t.symbol, t.timeframe, t.candleCloseTime, t.strategy),
+  // Never analyse the same symbol/strategy twice on the same closed candle within one mode.
+  uniqueIndex("signals_symbol_tf_close_strategy_mode_uq").on(t.symbol, t.timeframe, t.candleCloseTime, t.strategy, t.mode),
   index("signals_status_idx").on(t.status),
   index("signals_created_at_idx").on(t.createdAt),
 ]);
@@ -193,6 +203,29 @@ export const aiUsage = pgTable("ai_usage", {
   calls: integer("calls").notNull().default(0),
   tokensIn: integer("tokens_in").notNull().default(0),
   tokensOut: integer("tokens_out").notNull().default(0),
+});
+
+/** FREE mode usage. Separate from ai_usage so it never counts against the CODE_REVIEW daily cap. */
+export const aiUsageFree = pgTable("ai_usage_free", {
+  day: date("day").primaryKey(),
+  calls: integer("calls").notNull().default(0),
+  tokensIn: integer("tokens_in").notNull().default(0),
+  tokensOut: integer("tokens_out").notNull().default(0),
+});
+
+/** FREE mode scheduling: when each symbol is due for another look, and what wakes it earlier. */
+export const aiWatch = pgTable("ai_watch", {
+  symbol: text("symbol").primaryKey(),
+  nextReviewCloseTime: timestamp("next_review_close_time", { withTimezone: true }).notNull(),
+  lastAnalyzedCloseTime: timestamp("last_analyzed_close_time", { withTimezone: true }).notNull(),
+  wakeConditions: jsonb("wake_conditions")
+    .$type<Array<{ type: "PRICE_BELOW" | "PRICE_ABOVE" | "CLOSE_ABOVE" | "CLOSE_BELOW" | "RVOL_ABOVE"; value: number; tf: "4h" }>>()
+    .notNull()
+    .default([]),
+  lastReason: text("last_reason"),
+  lastLowSince: doublePrecision("last_low_since"),
+  lastHighSince: doublePrecision("last_high_since"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Closed candles only. */

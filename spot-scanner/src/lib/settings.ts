@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { settings } from "./db/schema";
 import type { AnyDb } from "./db/types";
-import type { SettingsPatch } from "./settings-schema";
+import { RECHECK_ORDER_ERROR, type SettingsPatch } from "./settings-schema";
 
 export type Settings = typeof settings.$inferSelect;
 
@@ -21,6 +21,9 @@ export async function getSettings(): Promise<Settings> {
 export async function updateSettings(db: AnyDb, patch: SettingsPatch): Promise<Settings> {
   await db.insert(settings).values({ id: 1 }).onConflictDoNothing();
   const [current] = await db.select().from(settings).where(eq(settings.id, 1));
+  if ((patch.freeDefaultRecheckCandles ?? current!.freeDefaultRecheckCandles) > (patch.freeMaxRecheckCandles ?? current!.freeMaxRecheckCandles)) {
+    throw new Error(RECHECK_ORDER_ERROR);
+  }
   const { alertsEnabled, ...rest } = patch;
   const [row] = await db.update(settings).set({
     ...rest,

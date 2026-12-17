@@ -1,4 +1,8 @@
+export type SignalMode = "CODE_REVIEW" | "FREE";
+
 export interface StatRow {
+  /** Absent => CODE_REVIEW (every signal stored before the FREE mode existed). */
+  mode?: SignalMode;
   status: string;
   verdict: string | null;
   strategy: string;
@@ -70,7 +74,9 @@ function group(rows: StatRow[], key: (r: StatRow) => string): Record<string, Buc
   return Object.fromEntries([...m].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, bucket(v)]));
 }
 
-export function computeStats(rows: StatRow[]): Stats {
+/** Statistics of one mode only. The two modes are never mixed. */
+export function computeStats(allRows: StatRow[], mode: SignalMode = "CODE_REVIEW"): Stats {
+  const rows = allRows.filter((r) => (r.mode ?? "CODE_REVIEW") === mode);
   const tracked = rows.filter((r) => r.verdict === "BUY_ZONE" || r.verdict === "WATCH");
   const byStrategyRows = new Map<string, StatRow[]>();
   for (const r of tracked) byStrategyRows.set(r.strategy, [...(byStrategyRows.get(r.strategy) ?? []), r]);

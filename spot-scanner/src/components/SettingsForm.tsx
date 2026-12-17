@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ALERT_TYPES, SCAN_CONCURRENCY_MAX, SCAN_TOP_N_MAX, settingsPatchSchema } from "@/lib/settings-schema";
+import { ALERT_TYPES, FREE_CHART_BARS, FREE_DAILY_AI_CAP_MAX, FREE_RECHECK, PREFILTER_LEVELS, SCAN_CONCURRENCY_MAX, SCAN_TOP_N_MAX, settingsPatchSchema } from "@/lib/settings-schema";
 
 export interface SettingsValues {
   minQuoteVolume: number; minRr: number; minConfidenceAlert: number; dailyAiCap: number; signalExpiryDays: number;
@@ -8,7 +8,18 @@ export interface SettingsValues {
   // Outcome execution model. Optional so older callers keep compiling; the form falls back to the defaults.
   fillModel?: "MID" | "TOUCH"; feePct?: number; slippagePct?: number;
   scanTopN?: number; scanConcurrency?: number;
+  freeModeEnabled?: boolean; prefilterLevel?: PrefilterLevel;
+  freeDailyAiCap?: number; freeChartBars?: number; freeDefaultRecheckCandles?: number; freeMaxRecheckCandles?: number;
 }
+
+type PrefilterLevel = (typeof PREFILTER_LEVELS)[number];
+const PREFILTER_LABEL: Record<PrefilterLevel, string> = { OFF: "OFF — بلا فلتر", LOOSE: "LOOSE — فلتر خفيف", STRICT: "STRICT — فلتر صارم" };
+const FREE_FIELDS: Array<{ key: "freeDailyAiCap" | "freeChartBars" | "freeDefaultRecheckCandles" | "freeMaxRecheckCandles"; label: string; hint: string; fallback: number; min: number; max: number }> = [
+  { key: "freeDailyAiCap", label: "الحد اليومي لاستدعاءات التحليل الحر", hint: "منفصل عن حد المراجعة. من 0 إلى 500.", fallback: 60, min: 0, max: FREE_DAILY_AI_CAP_MAX },
+  { key: "freeChartBars", label: "عدد الشموع في صورة التحليل الحر", hint: "من 40 إلى 150.", fallback: 80, ...FREE_CHART_BARS },
+  { key: "freeDefaultRecheckCandles", label: "إعادة الفحص الافتراضية (شموع 4H)", hint: "تُستعمل إن لم يحدد النموذج موعداً. لا تتجاوز الحد الأقصى.", fallback: 2, ...FREE_RECHECK },
+  { key: "freeMaxRecheckCandles", label: "أقصى إعادة فحص (شموع 4H)", hint: "أطول مدة تُترك فيها العملة دون تحليل. من 1 إلى 6.", fallback: 6, ...FREE_RECHECK },
+];
 
 const NUM_FIELDS: Array<{ key: keyof SettingsValues; label: string; hint: string; step?: number }> = [
   { key: "minQuoteVolume", label: "أدنى حجم تداول 24س (USDT)", hint: "العملات الأقل من هذا الحجم تُستبعد من كل المسح.", step: 100_000 },
@@ -99,6 +110,36 @@ export default function SettingsForm({ initial }: { initial: SettingsValues }) {
             <span className="block">{f.label}</span>
             <input
               type="number" inputMode="decimal" step={0.01} min={0} max={1} dir="ltr" required
+              value={Number.isFinite(v[f.key] ?? f.fallback) ? (v[f.key] ?? f.fallback) : ""}
+              onChange={(e) => setV({ ...v, [f.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
+              className="num mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
+            />
+            <span className="mt-1 block text-xs text-mute">{f.hint}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <fieldset className="grid gap-4 rounded-lg border border-line bg-panel p-4 sm:grid-cols-2">
+        <legend className="px-2 text-sm font-medium">التحليل الحر (تجريبي)</legend>
+        <p className="text-xs leading-6 text-warn sm:col-span-2">وضع التحليل الحر تجريبي: يُقيَّم بنتائجه الحية فقط</p>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" checked={v.freeModeEnabled ?? false} onChange={(e) => setV({ ...v, freeModeEnabled: e.target.checked })} className="h-4 w-4 accent-amber" />
+          تفعيل وضع التحليل الحر
+        </label>
+        <label className="block text-sm sm:col-span-2">
+          <span className="block">الفلتر المسبق</span>
+          <select
+            value={v.prefilterLevel ?? "LOOSE"} onChange={(e) => setV({ ...v, prefilterLevel: e.target.value as PrefilterLevel })}
+            className="mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
+          >
+            {PREFILTER_LEVELS.map((l) => <option key={l} value={l}>{PREFILTER_LABEL[l]}</option>)}
+          </select>
+        </label>
+        {FREE_FIELDS.map((f) => (
+          <label key={f.key} className="block text-sm">
+            <span className="block">{f.label}</span>
+            <input
+              type="number" inputMode="numeric" step={1} min={f.min} max={f.max} dir="ltr" required
               value={Number.isFinite(v[f.key] ?? f.fallback) ? (v[f.key] ?? f.fallback) : ""}
               onChange={(e) => setV({ ...v, [f.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
               className="num mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"

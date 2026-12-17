@@ -21,6 +21,8 @@ export default async function SettingsPage() {
           signalExpiryDays: s.signalExpiryDays, cooldownMinutes: s.cooldownMinutes, moversIntervalMinutes: s.moversIntervalMinutes,
           telegramEnabled: s.telegramEnabled, alertsEnabled: s.alertsEnabled,
           scanTopN: s.scanTopN, scanConcurrency: s.scanConcurrency,
+          freeModeEnabled: s.freeModeEnabled, prefilterLevel: s.prefilterLevel, freeDailyAiCap: s.freeDailyAiCap, freeChartBars: s.freeChartBars,
+          freeDefaultRecheckCandles: s.freeDefaultRecheckCandles, freeMaxRecheckCandles: s.freeMaxRecheckCandles,
           fillModel: s.fillModel, feePct: s.feePct, slippagePct: s.slippagePct,
         }} />
       )}

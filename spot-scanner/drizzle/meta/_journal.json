@@ -29,6 +29,13 @@
       "when": 1797497758317,
       "tag": "0003_watery_scalphunter",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797498863320,
+      "tag": "0004_absurd_chronomancer",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,11 @@ export type SignalListItem = {
   review: typeof signalReviews.$inferSelect | null;
 };
 
-export interface ListOptions { id?: number; limit?: number; statuses?: Array<(typeof signals.$inferSelect)["status"]> }
+export interface ListOptions {
+  id?: number; limit?: number; statuses?: Array<(typeof signals.$inferSelect)["status"]>;
+  /** Omitted => both modes. Applied in SQL, i.e. before `limit`. */
+  mode?: (typeof signals.$inferSelect)["mode"];
+}
 
 /** Newest first. One review per signal (saveReview replaces the previous one). */
 export async function listSignals(db: AnyDb, opts: ListOptions = {}): Promise<SignalListItem[]> {
@@ -20,6 +24,7 @@ export async function listSignals(db: AnyDb, opts: ListOptions = {}): Promise<Si
     .limit(Math.min(Math.max(opts.limit ?? 50, 1), 5000));
   const conds: SQL[] = [];
   if (opts.id !== undefined) conds.push(eq(signals.id, opts.id));
+  if (opts.mode) conds.push(eq(signals.mode, opts.mode));
   if (opts.statuses?.length) conds.push(inArray(signals.status, opts.statuses));
   return conds.length ? await q.where(and(...conds)) : await q;
 }

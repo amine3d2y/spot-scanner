@@ -1,7 +1,7 @@
 import type { AnyDb } from "../db/types";
 import { listSignals } from "../signals/queries";
 import { readConfirm1h } from "../signals/confirm-1h";
-import { computeStats, type StatRow } from "./compute";
+import { computeStats, type SignalMode, type StatRow } from "./compute";
 
 type Outcome = Awaited<ReturnType<typeof listSignals>>[number]["outcome"];
 
@@ -15,14 +15,15 @@ export function touchBaseline(o: Outcome): Pick<StatRow, "touchEntered" | "rResu
   return { touchEntered: !!o.touchEnteredAt, rResultTouchGross: o.touchRGross };
 }
 
-export async function getStats(db: AnyDb) {
-  const items = await listSignals(db, { limit: 5000 });
+export async function getStats(db: AnyDb, mode: SignalMode = "CODE_REVIEW") {
+  // The mode filter must run in SQL: otherwise newer rows of the other mode would push this mode's rows past the limit.
+  const items = await listSignals(db, { limit: 5000, mode });
   const rows: StatRow[] = items.map(({ signal: s, outcome: o, review: r }) => ({
-    status: s.status, verdict: s.verdict, strategy: s.strategy, regimeState: s.regimeState, confidence: s.confidence,
+    mode: s.mode, status: s.status, verdict: s.verdict, strategy: s.strategy, regimeState: s.regimeState, confidence: s.confidence,
     entered: !!o?.enteredZoneAt, rResult: o?.rResult ?? null, durationMinutes: o?.durationMinutes ?? null,
     review: r?.action ?? null,
     confirmed1h: readConfirm1h(s.codeLevels)?.ok ?? null,
     ...touchBaseline(o),
   }));
-  return computeStats(rows);
+  return computeStats(rows, mode);
 }
