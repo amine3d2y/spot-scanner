@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { ALERT_TYPES, settingsPatchSchema } from "@/lib/settings-schema";
+import { ALERT_TYPES, SCAN_CONCURRENCY_MAX, SCAN_TOP_N_MAX, settingsPatchSchema } from "@/lib/settings-schema";
 
 export interface SettingsValues {
   minQuoteVolume: number; minRr: number; minConfidenceAlert: number; dailyAiCap: number; signalExpiryDays: number;
   cooldownMinutes: number; moversIntervalMinutes: number; telegramEnabled: boolean; alertsEnabled: Record<string, boolean>;
   // Outcome execution model. Optional so older callers keep compiling; the form falls back to the defaults.
   fillModel?: "MID" | "TOUCH"; feePct?: number; slippagePct?: number;
+  scanTopN?: number; scanConcurrency?: number;
 }
 
 const NUM_FIELDS: Array<{ key: keyof SettingsValues; label: string; hint: string; step?: number }> = [
@@ -17,6 +18,10 @@ const NUM_FIELDS: Array<{ key: keyof SettingsValues; label: string; hint: string
   { key: "signalExpiryDays", label: "صلاحية الإشارة (أيام)", hint: "بعدها تصبح منتهية (EXPIRED)." },
   { key: "cooldownMinutes", label: "فترة الهدوء بين التنبيهات (دقائق)", hint: "لنفس العملة ونفس النوع." },
   { key: "moversIntervalMinutes", label: "فاصل مسح الصاعدة (دقائق)", hint: "يُطبَّق بعد الدورة الحالية بلا إعادة تشغيل." },
+];
+const COVERAGE_FIELDS: Array<{ key: "scanTopN" | "scanConcurrency"; label: string; hint: string; fallback: number; max: number }> = [
+  { key: "scanTopN", label: "عدد العملات في مسح 4H", hint: "الأعلى حجماً من العملات التي تجاوزت حد السيولة. من 1 إلى 600.", fallback: 150, max: SCAN_TOP_N_MAX },
+  { key: "scanConcurrency", label: "طلبات Binance المتزامنة أثناء المسح", hint: "من 1 إلى 20. خفّضه إن كثرت العملات الفاشلة.", fallback: 10, max: SCAN_CONCURRENCY_MAX },
 ];
 const COST_FIELDS: Array<{ key: "feePct" | "slippagePct"; label: string; hint: string; fallback: number }> = [
   { key: "feePct", label: "الرسوم لكل جهة (%)", hint: "تُخصم من R عند الدخول وعند كل خروج. من 0 إلى 1.", fallback: 0.1 },
@@ -56,6 +61,18 @@ export default function SettingsForm({ initial }: { initial: SettingsValues }) {
             <input
               type="number" inputMode="decimal" step={f.step ?? 1} dir="ltr" required
               value={Number.isFinite(v[f.key] as number) ? (v[f.key] as number) : ""}
+              onChange={(e) => setV({ ...v, [f.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
+              className="num mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
+            />
+            <span className="mt-1 block text-xs text-mute">{f.hint}</span>
+          </label>
+        ))}
+        {COVERAGE_FIELDS.map((f) => (
+          <label key={f.key} className="block text-sm">
+            <span className="block">{f.label}</span>
+            <input
+              type="number" inputMode="numeric" step={1} min={1} max={f.max} dir="ltr" required
+              value={Number.isFinite(v[f.key] ?? f.fallback) ? (v[f.key] ?? f.fallback) : ""}
               onChange={(e) => setV({ ...v, [f.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
               className="num mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-ink focus:border-amber focus:outline-none"
             />

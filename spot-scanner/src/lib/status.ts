@@ -3,7 +3,11 @@ import type { AnyDb } from "./db/types";
 import { aiUsage, scanRuns, settings } from "./db/schema";
 
 export interface SystemStatus {
-  lastScan4h: { at: Date; status: string; error: string | null; candidates: number } | null;
+  lastScan4h: {
+    at: Date; status: string; error: string | null; candidates: number;
+    /** null when that run never reached the fetch phase (skipped, or older than item 3). */
+    coverage: { passed: number; scanned: number; failed: number } | null;
+  } | null;
   lastMovers: { at: Date; status: string } | null;
   aiCallsToday: number;
   aiCap: number | null;
@@ -20,7 +24,9 @@ export async function getSystemStatus(db: AnyDb): Promise<SystemStatus> {
   const [usage] = await db.select().from(aiUsage).where(eq(aiUsage.day, new Date().toISOString().slice(0, 10)));
   const [cfg] = await db.select({ cap: settings.dailyAiCap }).from(settings).where(eq(settings.id, 1));
   return {
-    lastScan4h: s4 ? { at: s4.startedAt, status: s4.status, error: s4.error, candidates: s4.candidates } : null,
+    lastScan4h: s4 ? { at: s4.startedAt, status: s4.status, error: s4.error, candidates: s4.candidates,
+      coverage: s4.symbolsPassed !== null && s4.symbolsFailed !== null ? { passed: s4.symbolsPassed, scanned: s4.symbolsScanned, failed: s4.symbolsFailed } : null,
+    } : null,
     lastMovers: mv ? { at: mv.startedAt, status: mv.status } : null,
     aiCallsToday: usage?.calls ?? 0,
     aiCap: cfg?.cap ?? null,

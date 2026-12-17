@@ -13,24 +13,40 @@ import { getEnv } from "../env";
 import { getLatestRegime } from "../regime/service";
 import { regimePolicy } from "../regime/score";
 import { getSettings } from "../settings";
+import { SCAN_CONCURRENCY_MAX, SCAN_TOP_N_MAX } from "../settings-schema";
 import { getAlertDeps, notifyNewSignal } from "../alerts/notify";
 import { analyzeCandidates, type PipelineItem } from "./pipeline";
 import { createDbStore } from "./store";
 
-const SCAN_TOP_N = 150;
+const clampInt = (n: number, max: number) => Math.min(Math.max(Math.floor(n) || 1, 1), max);
 
-/** Code-only phase: fetch closed candles and run the A/B/C/D detectors. No AI, no DB. */
-export async function collectCandidates(client: BinanceClient, symbols: string[], policy: ReturnType<typeof regimePolicy>, minRr: number) {
-  const items: PipelineItem[] = [];
-  let scanned = 0;
-  await Promise.all(symbols.map(async (symbol) => {
-    try {
-      const [c4h, c1h] = await Promise.all([client.getClosedKlines(symbol, "4h", 250), client.getClosedKlines(symbol, "1h", 100)]);
-      scanned++;
-      for (const candidate of detectCandidates({ symbol, c4h, c1h, policy, minRr }).candidates) items.push({ candidate, c4h, c1h });
-    } catch { /* one failing symbol must not stop the scan */ }
-  }));
-  return { items, scanned };
+/**
+ * Code-only phase: fetch closed candles and run the A/B/C/D detectors. No AI, no DB.
+ * At most `concurrency` symbols are in progress (one kline request each at a time), so a large universe
+ * never floods the shared client's queue. Results keep the order of `symbols`.
+ */
+export async function collectCandidates(
+  client: Pick<BinanceClient, "getClosedKlines">, symbols: string[], policy: ReturnType<typeof regimePolicy>, minRr: number, concurrency = 10,
+) {
+  const perSymbol: PipelineItem[][] = symbols.map(() => []);
+  let scanned = 0, failed = 0, next = 0;
+  const worker = async () => {
+    while (next < symbols.length) {
+      const i = next++, symbol = symbols[i]!;
+      try {
+        const c4h = await client.getClosedKlines(symbol, "4h", 250);
+        const c1h = await client.getClosedKlines(symbol, "1h", 100);
+        perSymbol[i] = detectCandidates({ symbol, c4h, c1h, policy, minRr }).candidates.map((candidate) => ({ candidate, c4h, c1h }));
+        scanned++;
+      } catch (e) {
+        // one failing symbol must not stop the scan
+        failed++;
+        console.warn(`[scan-4h] ${symbol} failed:`, e instanceof Error ? e.message : e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, symbols.length) }, worker));
+  return { items: perSymbol.flat(), scanned, failed };
 }
 
 export interface Scan4hOptions { ai?: AiClient; client?: BinanceClient }
@@ -57,7 +73,16 @@ export async function runScan4h(opts: Scan4hOptions = {}) {
     const settings = await getSettings();
     const client = opts.client ?? getBinance();
     const universe = await getUniverse(client, { minQuoteVolume: settings.minQuoteVolume });
-    const { items, scanned } = await collectCandidates(client, universe.symbols.slice(0, SCAN_TOP_N).map((s) => s.symbol), policy, settings.minRr);
+    const symbols = universe.symbols.slice(0, clampInt(settings.scanTopN, SCAN_TOP_N_MAX)).map((s) => s.symbol);
+    const concurrency = clampInt(settings.scanConcurrency, SCAN_CONCURRENCY_MAX);
+    // The client is shared with movers/outcomes: raise its limit for the fetch phase only.
+    const previousLimit = client.setMaxConcurrent(concurrency);
+    const { items, scanned, failed } = await collectCandidates(client, symbols, policy, settings.minRr, concurrency)
+      .finally(() => client.setMaxConcurrent(previousLimit));
+    // Stored before the AI phase, so coverage is known even if that phase fails.
+    await db.update(scanRuns).set({
+      symbolsPassed: universe.symbols.length, symbolsScanned: scanned, symbolsFailed: failed, candidates: items.length,
+    }).where(eq(scanRuns.id, run!.id));
 
     const summary = await analyzeCandidates(items, {
       store: createDbStore(),

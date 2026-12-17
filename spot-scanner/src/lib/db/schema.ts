@@ -54,6 +54,9 @@ export const settings = pgTable("settings", {
   fillModel: text("fill_model").$type<"MID" | "TOUCH">().notNull().default("MID"),
   feePct: doublePrecision("fee_pct").notNull().default(0.1),
   slippagePct: doublePrecision("slippage_pct").notNull().default(0.05),
+  // 4H scan coverage (item 3): how many symbols (by volume) are scanned, and how many kline requests run at once.
+  scanTopN: integer("scan_top_n").notNull().default(150),
+  scanConcurrency: integer("scan_concurrency").notNull().default(10),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -74,6 +77,9 @@ export const scanRuns = pgTable("scan_runs", {
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   symbolsScanned: integer("symbols_scanned").notNull().default(0),
+  // null => the run never reached the fetch phase, or predates these columns.
+  symbolsPassed: integer("symbols_passed"),
+  symbolsFailed: integer("symbols_failed"),
   candidates: integer("candidates").notNull().default(0),
   aiCalls: integer("ai_calls").notNull().default(0),
   status: scanStatus("status").notNull().default("RUNNING"),

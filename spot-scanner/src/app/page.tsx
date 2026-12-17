@@ -79,6 +79,13 @@ export default async function Home() {
                   </>
                 ) : <span className="text-warn">لم يعمل بعد (تحقق من أن العامل يعمل)</span>}
               </li>
+              {status.lastScan4h?.coverage && (
+                <li>
+                  تغطية آخر مسح 4H: تجاوزت الفلتر <span className="num text-ink">{status.lastScan4h.coverage.passed}</span>
+                  {" · "}مُسحت <span className="num text-ink">{status.lastScan4h.coverage.scanned}</span>
+                  {" · "}فشلت <span className={"num " + (status.lastScan4h.coverage.failed > 0 ? "text-warn" : "text-ink")}>{status.lastScan4h.coverage.failed}</span>
+                </li>
+              )}
               <li>
                 آخر مسح للصاعدة:{" "}
                 {status.lastMovers ? <><span className={RUN[status.lastMovers.status]?.c}>{RUN[status.lastMovers.status]?.t}</span> <span className="num">{ago(status.lastMovers.at)}</span></> : <span className="text-warn">لم يعمل بعد</span>}

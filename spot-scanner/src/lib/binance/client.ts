@@ -63,9 +63,21 @@ export class BinanceClient {
     await new Promise<void>((resolve) => this.waiters.push(resolve));
   }
   private release() {
-    const next = this.waiters.shift();
+    // After the limit was lowered, excess slots are retired instead of handed over.
+    const next = this.active <= this.maxConcurrent ? this.waiters.shift() : undefined;
     if (next) next(); // slot is handed over, active stays the same
     else this.active--;
+  }
+
+  /** Change the in-flight request limit at runtime. Returns the previous limit so callers can restore it. */
+  setMaxConcurrent(n: number): number {
+    const previous = this.maxConcurrent;
+    this.maxConcurrent = Math.max(1, Math.floor(n));
+    while (this.active < this.maxConcurrent && this.waiters.length) {
+      this.active++;
+      this.waiters.shift()!();
+    }
+    return previous;
   }
 
   // ---- raw request with retry/backoff -------------------------------------

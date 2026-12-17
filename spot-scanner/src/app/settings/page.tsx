@@ -20,6 +20,7 @@ export default async function SettingsPage() {
           minQuoteVolume: s.minQuoteVolume, minRr: s.minRr, minConfidenceAlert: s.minConfidenceAlert, dailyAiCap: s.dailyAiCap,
           signalExpiryDays: s.signalExpiryDays, cooldownMinutes: s.cooldownMinutes, moversIntervalMinutes: s.moversIntervalMinutes,
           telegramEnabled: s.telegramEnabled, alertsEnabled: s.alertsEnabled,
+          scanTopN: s.scanTopN, scanConcurrency: s.scanConcurrency,
           fillModel: s.fillModel, feePct: s.feePct, slippagePct: s.slippagePct,
         }} />
       )}
