@@ -58,7 +58,7 @@ export async function analyzeFreeSymbol(input: {
   });
   if (id === null) return { status: "DUPLICATE" };
 
-  const base = `حلّل السوق بحرية وأجب JSON فقط.\\n${JSON.stringify(payload)}`;
+  const base = `حلّل السوق بحرية وأجب JSON فقط.\n${JSON.stringify(payload)}`;
   let userText = base, tokensIn = 0, tokensOut = 0, lastError = "";
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -95,7 +95,7 @@ export async function analyzeFreeSymbol(input: {
         return { status: "ANALYZED", verdict: signal.verdict, attempts: attempt, tokensIn, tokensOut };
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
-        userText = `${base}\\nالرد السابق غير صالح: ${lastError}. أعد JSON واحداً مطابقاً للمخطط فقط.`;
+        userText = `${base}\nالرد السابق غير صالح: ${lastError}. أعد JSON واحداً مطابقاً للمخطط فقط.`;
         if (attempt === 2) throw e;
       }
     }
