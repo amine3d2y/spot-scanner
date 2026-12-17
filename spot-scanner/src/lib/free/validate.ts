@@ -48,7 +48,7 @@ export function validateFreeOutput(
     } };
   }
   const { entry_low: low, entry_high: high, stop_loss: stop } = ai;
-  if (low === null || high === null || stop === null || ai.t1 === null || ai.t2 === null || ai.t3 === null)
+  if (low === null || high === null || stop === null)
     return { ok: false, reason: "BUY_ZONE ينقصه سعر الدخول أو الوقف أو الأهداف" };
   const price = candles.at(-1)?.close;
   if (!price || !Number.isFinite(price)) return { ok: false, reason: "لا يوجد سعر إغلاق صالح" };
@@ -66,8 +66,9 @@ export function validateFreeOutput(
   if (low > price * (1 + MAX_ENTRY_ABOVE_PRICE)) return { ok: false, reason: "منطقة الدخول أعلى السعر الحالي بمسافة كبيرة" };
   if (mid < price * (1 - MAX_ENTRY_BELOW_PRICE)) return { ok: false, reason: "منطقة الدخول بعيدة جداً أسفل السعر الحالي" };
 
-  const modelTargets = [ai.t1, ai.t2, ai.t3] as number[];
-  const targetsValid = modelTargets.every((v, i) => matches(v, allowed, tol) && v > high && (i === 0 || v > modelTargets[i - 1]!));
+  const modelTargets = [ai.t1, ai.t2, ai.t3];
+  const targetsValid = modelTargets.every((v): v is number => v !== null)
+    && modelTargets.every((v, i) => matches(v, allowed, tol) && v > high && (i === 0 || v > modelTargets[i - 1]!));
   let targets: [number, number, number], targetsSource: "MODEL" | "CODE";
   if (targetsValid) {
     targets = modelTargets as [number, number, number];
