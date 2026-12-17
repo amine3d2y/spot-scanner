@@ -23,10 +23,7 @@ export type FreeValidationResult = { ok: true; signal: ValidatedFreeSignal } | {
 
 const matches = (v: number, allowed: number[], tol: number) => allowed.some(x => Math.abs(x - v) <= tol);
 
-/**
- * maxRiskPct is injected from the project's existing MAX_RISK_PCT constant by the caller.
- * It is intentionally not duplicated here: ai/validate.ts currently exports no such constant.
- */
+/** FREE uses the same risk ceiling as the code-only detector: MAX_RISK_PCT percent. */
 export function validateFreeOutput(
   ai: FreeAiOutput,
   input: { regime: FreeRegime; anchors: FreeAnchors; candles: Candle[]; minRr: number },
