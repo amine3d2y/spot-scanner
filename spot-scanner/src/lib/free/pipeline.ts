@@ -86,7 +86,7 @@ export async function analyzeFreeSymbol(input: {
         const signal = validation.signal;
         await d.store.complete(id, {
           ...signal,
-          status: signal.verdict === "NO_TRADE" ? "NO_TRADE" : "PENDING",
+          status: signal.verdict === "BUY_ZONE" ? "PENDING" : "NO_TRADE",
           aiJson: { ...output, _attempts: attempt, targets_source: signal.targetsSource },
         });
         return { status: "ANALYZED", verdict: signal.verdict, attempts: attempt, tokensIn, tokensOut };
@@ -104,7 +104,7 @@ export async function analyzeFreeSymbol(input: {
         status: "REJECTED", verdict: "NO_TRADE", strategy: "OTHER", strategyLabel: "",
         confidence: 0, entryLow: null, entryHigh: null, stopLoss: null, t1: null, t2: null, t3: null,
         rr: null, targetsSource: "MODEL", conditionsMet: [], conditionsMissing: [], reasoning: "رد النموذج غير صالح.",
-        invalidation: "", waitFor: "", evidence: [], concerns: [], recheckAfterCandles: 2, wakeConditions: [],
+        invalidation: "", waitFor: "", evidence: [], concerns: [], recheckAfterCandles: undefined, wakeConditions: [],
         rejectReason: reason,
       });
     } else await d.store.release(id);
