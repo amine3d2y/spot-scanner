@@ -1,5 +1,6 @@
 import { computeRR, buildTargets } from "../detectors/levels";
 import { LOW_CONFIDENCE_CAP, MAX_ENTRY_ABOVE_PRICE, MAX_ENTRY_BELOW_PRICE, RR_TOLERANCE } from "../ai/validate";
+import { MAX_RISK_PCT } from "../detectors";
 import type { Candle } from "../candles/types";
 import type { FreeAiOutput } from "./schema";
 import { freeModePolicy, type FreeRegime } from "./policy";
@@ -28,9 +29,9 @@ const matches = (v: number, allowed: number[], tol: number) => allowed.some(x =>
  */
 export function validateFreeOutput(
   ai: FreeAiOutput,
-  input: { regime: FreeRegime; anchors: FreeAnchors; candles: Candle[]; minRr: number; maxRiskPct: number },
+  input: { regime: FreeRegime; anchors: FreeAnchors; candles: Candle[]; minRr: number },
 ): FreeValidationResult {
-  const { regime, anchors, candles, minRr, maxRiskPct } = input;
+  const { regime, anchors, candles, minRr } = input;
   const policy = freeModePolicy(regime);
   if (!policy.newSignals) return { ok: false, reason: "حالة السوق RISKY: لا يسمح بإشارات FREE" };
   if (!policy.allowedStrategies.includes(ai.strategy)) return { ok: false, reason: `التصنيف ${ai.strategy} غير مسموح في حالة ${regime}` };
@@ -63,9 +64,8 @@ export function validateFreeOutput(
   if (!(high > low)) return { ok: false, reason: "منطقة الدخول غير صالحة: entry_high يجب أن يتجاوز entry_low" };
   if (!(stop < low)) return { ok: false, reason: "الوقف يجب أن يكون أسفل entry_low" };
   const mid = (low + high) / 2;
-  if (mid <= stop || !Number.isFinite(maxRiskPct) || maxRiskPct <= 0)
-    return { ok: false, reason: "حد المخاطرة غير مضبوط أو الوقف غير صالح" };
-  if ((mid - stop) / mid > maxRiskPct) return { ok: false, reason: "مسافة الوقف تتجاوز MAX_RISK_PCT" };
+  if (mid <= stop) return { ok: false, reason: "الوقف غير صالح" };
+  if (((mid - stop) / mid) * 100 > MAX_RISK_PCT) return { ok: false, reason: `مسافة الوقف تتجاوز MAX_RISK_PCT (${MAX_RISK_PCT}%)` };
   if (low > price * (1 + MAX_ENTRY_ABOVE_PRICE)) return { ok: false, reason: "منطقة الدخول أعلى السعر الحالي بمسافة كبيرة" };
   if (mid < price * (1 - MAX_ENTRY_BELOW_PRICE)) return { ok: false, reason: "منطقة الدخول بعيدة جداً أسفل السعر الحالي" };
 
