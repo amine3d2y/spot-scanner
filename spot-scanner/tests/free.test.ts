@@ -4,6 +4,7 @@ import { freeModePolicy } from "@/lib/free/policy";
 import { validateFreeOutput } from "@/lib/free/validate";
 import { buildFreeAnchors } from "@/lib/free/anchors";
 import { toStoredFreeStrategy } from "@/lib/free/strategy-map";
+import { loadFreePrompt } from "@/lib/free/prompt-loader";
 import type { Candle } from "@/lib/candles/types";
 
 const H = 3_600_000;
@@ -35,6 +36,16 @@ describe("FREE schema", () => {
   });
 });
 
+describe("FREE prompt loader", () => {
+  it("loads free-v1 without using the CODE_REVIEW vN loader", () => {
+    const prompt = loadFreePrompt("free-v1");
+    expect(prompt.version).toBe("free-v1");
+    expect(prompt.marketSnapshot).toBe(true);
+    expect(prompt.system).toContain("أعد JSON فقط");
+  });
+  it("rejects path traversal", () => expect(() => loadFreePrompt("../secret")).toThrow());
+});
+
 describe("FREE strategy mapping", () => {
   it.each([
     ["PULLBACK","A"],["SWEEP","B"],["BREAKOUT_RETEST","C"],
@@ -49,6 +60,18 @@ describe("FREE policy", () => {
 });
 
 describe("FREE anchors and validation", () => {
+  it("excludes bullish FVGs after a later candle fully fills them", () => {
+    const series: Candle[] = Array.from({ length: 240 }, (_, i) => {
+      const close = 100 + i;
+      return { openTime:i*4*H, closeTime:(i+1)*4*H-1, open:close-0.2, high:close+1, low:close-1, close, volume:1000, quoteVolume:1e6 };
+    });
+    series[202] = { ...series[202]!, low: series[200]!.high + 4, close: series[200]!.high + 5, open: series[200]!.high + 4.5 };
+    const unfilled = buildFreeAnchors(series);
+    expect(unfilled.activeZones.some(z => z.kind === "FVG" && z.low === series[200]!.high)).toBe(true);
+    series[210] = { ...series[210]!, low: series[200]!.high - 0.1 };
+    const filled = buildFreeAnchors(series);
+    expect(filled.activeZones.some(z => z.kind === "FVG" && z.low === series[200]!.high)).toBe(false);
+  });
   it("builds structural anchors from closed candles", () => {
     expect(anchors.values.length).toBeGreaterThan(0);
     expect(anchors.atr).toBeGreaterThan(0);
