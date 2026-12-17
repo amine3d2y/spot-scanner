@@ -52,7 +52,12 @@ export function buildFreeAnchors(candles: Candle[]): FreeAnchors {
   // Unfilled bullish fair-value gaps in the recent closed-candle history.
   for (let i = Math.max(2, recent.length - 80); i < recent.length; i++) {
     const a = recent[i - 2]!, c = recent[i]!;
-    if (c.low > a.high && c.low - a.high <= atr * 3) zones.push({ kind: "FVG", low: a.high, high: c.low });
+    if (c.low > a.high && c.low - a.high <= atr * 3) {
+      const gapLow = a.high;
+      const laterCandles = recent.slice(i + 1);
+      const fullyFilled = laterCandles.some(candle => candle.low <= gapLow);
+      if (!fullyFilled) zones.push({ kind: "FVG", low: gapLow, high: c.low });
+    }
   }
   // Recent bearish candle immediately preceding a bullish expansion: a conservative demand/OB proxy.
   for (let i = Math.max(1, recent.length - 40); i < recent.length; i++) {
