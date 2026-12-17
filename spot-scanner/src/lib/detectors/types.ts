@@ -1,6 +1,16 @@
 export type Strategy = "A" | "B" | "C" | "D";
 
-export interface Confirmation { tf: "1h"; ok: boolean; detail: string }
+export interface Confirmation {
+  tf: "1h";
+  ok: boolean;
+  detail: string;
+  /** Informational (alerts/UI only, never sent to the model). Absent on signals stored before item 7. */
+  refLevel?: number;
+  /** High of the last closed 1H candle: the next 1H candle must close above this too. */
+  lastHigh?: number;
+  /** closeTime (ms) of the last closed 1H candle used. */
+  lastCloseTime?: number;
+}
 
 /** What a detector produces before shared level math (targets, RR, ...) is applied. */
 export interface RawSetup {

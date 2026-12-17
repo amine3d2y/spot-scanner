@@ -1,5 +1,6 @@
 import type { AnyDb } from "../db/types";
 import { listSignals } from "../signals/queries";
+import { readConfirm1h } from "../signals/confirm-1h";
 import { computeStats, type StatRow } from "./compute";
 
 type Outcome = Awaited<ReturnType<typeof listSignals>>[number]["outcome"];
@@ -20,6 +21,7 @@ export async function getStats(db: AnyDb) {
     status: s.status, verdict: s.verdict, strategy: s.strategy, regimeState: s.regimeState, confidence: s.confidence,
     entered: !!o?.enteredZoneAt, rResult: o?.rResult ?? null, durationMinutes: o?.durationMinutes ?? null,
     review: r?.action ?? null,
+    confirmed1h: readConfirm1h(s.codeLevels)?.ok ?? null,
     ...touchBaseline(o),
   }));
   return computeStats(rows);

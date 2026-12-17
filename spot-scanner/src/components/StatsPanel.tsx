@@ -91,6 +91,7 @@ export default function StatsPanel({ stats }: { stats: Stats }) {
       <div className="grid gap-4 md:grid-cols-2">
         <Table title="حسب السيناريو" rows={Object.entries(stats.byStrategy).map(([k, b]) => [STRATEGY_LABEL[k] ?? k, b])} />
         <Table title="حسب حالة السوق" rows={Object.entries(stats.byRegime)} />
+        <Table title="حسب تأكيد 1H" rows={Object.entries(stats.byConfirm1h)} />
         <Table title="حسب الثقة" rows={Object.entries(stats.byConfidence)} />
         <Table title="حسب مراجعتي" rows={(Object.keys(REVIEW_LABEL) as Array<keyof typeof REVIEW_LABEL>).map((k) => [REVIEW_LABEL[k], stats.byReview[k]])} />
       </div>

@@ -5,6 +5,7 @@ import { signalReviews, signals } from "../db/schema";
 import { getEnv } from "../env";
 import type { OutcomeEvent } from "../outcomes/tracker";
 import { getSettings } from "../settings";
+import { isAlertableSignal, readConfirm1h } from "../signals/confirm-1h";
 import { dispatchAlert, type DispatchDeps } from "./dispatcher";
 import * as M from "./messages";
 import { sendTelegram } from "./telegram";
@@ -26,12 +27,16 @@ export async function safeNotify(name: string, fn: () => Promise<unknown>) {
 
 const tg = (m: M.Msg) => M.telegramText(m, process.env.APP_URL);
 
-export interface NewSignalInfo extends M.SignalView { id: number; verdict: "BUY_ZONE" | "WATCH" | "NO_TRADE" }
+export interface NewSignalInfo extends Omit<M.SignalView, "confirm1h"> {
+  id: number; verdict: "BUY_ZONE" | "WATCH" | "NO_TRADE";
+  /** The candidate as stored in signals.code_levels (carries the 1H confirmation). */
+  codeLevels?: unknown;
+}
 
-/** Only BUY_ZONE signals at or above the configured confidence page the user. */
+/** BUY_ZONE signals (and WATCH held back only by 1H) at or above the configured confidence page the user. */
 export async function notifyNewSignal(d: DispatchDeps, s: NewSignalInfo) {
-  if (s.verdict !== "BUY_ZONE" || (s.confidence ?? 0) < d.settings.minConfidenceAlert) return null;
-  const m = M.newSignal(s);
+  if (!isAlertableSignal(s.verdict, s.codeLevels) || (s.confidence ?? 0) < d.settings.minConfidenceAlert) return null;
+  const m = M.newSignal({ ...s, confirm1h: readConfirm1h(s.codeLevels) });
   return dispatchAlert({ type: "NEW_SIGNAL", symbol: s.symbol, signalId: s.id, ...m, key: s.symbol, mode: "cooldown", telegramText: tg(m) }, d);
 }
 
@@ -54,7 +59,7 @@ const mid = (s: { entryLow: number; entryHigh: number }) => (s.entryLow + s.entr
 
 /**
  * Turns tracker events into alerts, once per signal event. Target/stop alerts are skipped for signals the user
- * marked IGNORED; entry-zone alerts only for BUY_ZONE signals.
+ * marked IGNORED; entry-zone alerts only for alertable signals (see isAlertableSignal).
  */
 export async function notifyOutcomeEvents(d: DispatchDeps, events: OutcomeEvent[]) {
   const wanted = events.filter((e) => ["ENTERED", "T1", "T2", "T3", "SL"].includes(e.type));
@@ -70,11 +75,11 @@ export async function notifyOutcomeEvents(d: DispatchDeps, events: OutcomeEvent[
     if (!s || s.entryLow === null || s.entryHigh === null || s.stopLoss === null || s.t1 === null || s.t2 === null || s.t3 === null) continue;
     const view: M.SignalView = {
       symbol: s.symbol, strategy: s.strategy, confidence: s.confidence, rr: s.rr, entryLow: s.entryLow, entryHigh: s.entryHigh,
-      stopLoss: s.stopLoss, t1: s.t1, t2: s.t2, t3: s.t3,
+      stopLoss: s.stopLoss, t1: s.t1, t2: s.t2, t3: s.t3, confirm1h: readConfirm1h(s.codeLevels),
     };
     const key = `${s.symbol}#${s.id}`;
     if (e.type === "ENTERED") {
-      if (s.verdict !== "BUY_ZONE") continue;
+      if (!isAlertableSignal(s.verdict, s.codeLevels)) continue;
       const m = M.entryZone(view, mid(view));
       await dispatchAlert({ type: "ENTRY_ZONE", symbol: s.symbol, signalId: s.id, ...m, key, mode: "once", telegramText: tg(m) }, d);
     } else if (!ignored.has(s.id)) {
@@ -95,15 +100,16 @@ export const ENTRY_NEAR_PCT = 0.003; // alert when price is within 0.3% above th
 /** Live check (ticker price, not closed candles) so the user hears about the zone before the next candle closes. */
 export async function checkEntryZones(d: DispatchDeps, tickers: Ticker[]) {
   const pending = await d.db.select().from(signals)
-    .where(and(eq(signals.status, "PENDING"), eq(signals.verdict, "BUY_ZONE")));
+    .where(and(eq(signals.status, "PENDING"), inArray(signals.verdict, ["BUY_ZONE", "WATCH"])));
   const price = new Map(tickers.map((t) => [t.symbol, t.lastPrice]));
   for (const s of pending) {
+    if (!isAlertableSignal(s.verdict, s.codeLevels)) continue;
     const p = price.get(s.symbol);
     if (p === undefined || s.entryLow === null || s.entryHigh === null || s.stopLoss === null || s.t1 === null) continue;
     if (!(p <= s.entryHigh * (1 + ENTRY_NEAR_PCT) && p > s.stopLoss)) continue;
     const m = M.entryZone({
       symbol: s.symbol, strategy: s.strategy, confidence: s.confidence, rr: s.rr, entryLow: s.entryLow, entryHigh: s.entryHigh,
-      stopLoss: s.stopLoss, t1: s.t1, t2: s.t2 ?? s.t1, t3: s.t3 ?? s.t1,
+      stopLoss: s.stopLoss, t1: s.t1, t2: s.t2 ?? s.t1, t3: s.t3 ?? s.t1, confirm1h: readConfirm1h(s.codeLevels),
     }, p);
     await dispatchAlert({ type: "ENTRY_ZONE", symbol: s.symbol, signalId: s.id, ...m, key: `${s.symbol}#${s.id}`, mode: "once", telegramText: tg(m) }, d);
   }

@@ -8,6 +8,8 @@ export interface StatRow {
   rResult: number | null;
   durationMinutes: number | null;
   review: "ENTERED" | "IGNORED" | null;
+  /** 1H confirmation at signal time. null/absent => unknown. */
+  confirmed1h?: boolean | null;
   /** Legacy-model baseline for the same signal (TOUCH entry, no costs). Optional: absent => no baseline. */
   touchEntered?: boolean;
   rResultTouchGross?: number | null;
@@ -25,6 +27,7 @@ export interface Stats {
   byRegime: Record<string, Bucket>;
   byConfidence: Record<string, Bucket>;
   byReview: Record<"ENTERED" | "IGNORED" | "NONE", Bucket>;
+  byConfirm1h: Record<string, Bucket>;
   comparison: { overall: Comparison; byStrategy: Record<string, Comparison> };
 }
 
@@ -87,6 +90,7 @@ export function computeStats(rows: StatRow[]): Stats {
     byStrategy: group(tracked, (r) => r.strategy),
     byRegime: group(tracked, (r) => r.regimeState ?? "غير معروف"),
     byConfidence: group(tracked, (r) => confBand(r.confidence)),
+    byConfirm1h: group(tracked, (r) => (r.confirmed1h === true ? "مع تأكيد 1H" : r.confirmed1h === false ? "بدون تأكيد 1H" : "غير معروف")),
     byReview: {
       ENTERED: bucket(tracked.filter((r) => r.review === "ENTERED")),
       IGNORED: bucket(tracked.filter((r) => r.review === "IGNORED")),

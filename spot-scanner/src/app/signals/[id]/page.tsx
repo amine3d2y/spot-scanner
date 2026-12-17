@@ -6,6 +6,7 @@ import { buildOverlay } from "@/lib/chart/model";
 import { getDb } from "@/lib/db/client";
 import { fmtPrice } from "@/lib/format";
 import { getSignal } from "@/lib/signals/queries";
+import { confirmLines, readConfirm1h } from "@/lib/signals/confirm-1h";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function SignalPage({ params }: { params: Promise<{ id: str
 
   const { signal: s, outcome: o, review } = item;
   const overlay = buildOverlay({ ...s, outcome: o }, 4 * 3_600_000 /* signals are on 4H */);
+  const c1h = readConfirm1h(s.codeLevels);
   const trackable = s.verdict === "BUY_ZONE" || s.verdict === "WATCH";
   const timeline = o ? [
     o.enteredZoneAt && ["دخل منطقة الدخول", o.enteredZoneAt],
@@ -63,6 +65,18 @@ export default async function SignalPage({ params }: { params: Promise<{ id: str
           <div className="rounded-lg bg-panel p-3"><dt className="text-xs text-mute">T2 / T3</dt><dd className="mt-1 text-up">{fmtPrice(s.t2!)} / {fmtPrice(s.t3!)}</dd></div>
           <div className="rounded-lg bg-panel p-3"><dt className="text-xs text-mute">RR</dt><dd className="mt-1">{s.rr?.toFixed(2)}</dd></div>
         </dl>
+      )}
+
+      {c1h && (
+        <section aria-label="تأكيد 1H" className="rounded-lg border border-line bg-panel p-4 text-sm leading-7">
+          <p className={"font-medium " + (c1h.ok ? "text-up" : "text-warn")}>تأكيد 1H: {c1h.ok ? "متحقق" : "غير متحقق"}</p>
+          {!c1h.ok && (
+            <>
+              {confirmLines(c1h).map((line) => <p key={line} dir="auto">{line}</p>)}
+              <p className="text-xs text-mute">الحالة والعتبة كما حُسبتا لحظة صدور الإشارة، ولا تُحدَّثان بعدها.</p>
+            </>
+          )}
+        </section>
       )}
 
       <section aria-label="الشارت" dir="ltr">

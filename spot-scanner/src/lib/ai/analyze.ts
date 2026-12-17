@@ -52,7 +52,7 @@ export function buildUserPayload(c: Candidate, regime: RegimeInfo, snapshot?: Ma
     levels: c.levels,
     rvol: Number(c.rvol.toFixed(2)),
     dist_from_support_pct: Number(c.distFromSupportPct.toFixed(2)),
-    confirmation_1h: c.confirmation,
+    confirmation_1h: { tf: c.confirmation.tf, ok: c.confirmation.ok, detail: c.confirmation.detail },
     conditions_met: c.conditionsMet,
     conditions_missing: c.conditionsMissing,
     base_confidence: c.baseConfidence,

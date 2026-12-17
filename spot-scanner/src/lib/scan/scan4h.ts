@@ -72,6 +72,7 @@ export async function runScan4h(opts: Scan4hOptions = {}) {
         await notifyNewSignal(await getAlertDeps(), {
           id, verdict: g.verdict, symbol: c.symbol, strategy: c.strategy, strategyName: c.strategyName, confidence: g.confidence,
           rr: g.rr, entryLow: g.entryLow, entryHigh: g.entryHigh, stopLoss: g.stopLoss, t1: g.t1, t2: g.t2, t3: g.t3, regimeState: regime.state,
+          codeLevels: c,
         });
       },
     });
