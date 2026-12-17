@@ -11,7 +11,7 @@ import type { Candidate, RawSetup, SetupOutcome, Strategy } from "./types";
 
 export const MAX_RISK_PCT = 12; // reject setups whose stop is farther than this from entry
 
-const DETECTORS: Record<Strategy, (ctx: Ctx, c1h: Candle[]) => SetupOutcome> = {
+const DETECTORS: Record<Extract<Strategy, "A" | "B" | "C" | "D">, (ctx: Ctx, c1h: Candle[]) => SetupOutcome> = {
   A: detectPullback, B: detectSweep, C: detectBreakout, D: detectReversal,
 };
 
