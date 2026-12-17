@@ -28,7 +28,7 @@ export const freeOutputSchema = z.object({
   wait_for: z.string().max(400).default(""),
   evidence: z.array(z.string().max(180)).max(4).default([]),
   concerns: z.array(z.string().max(180)).max(4).default([]),
-  recheck_after_candles: z.number().int().min(1).max(6).default(2),
+  recheck_after_candles: z.number().int().min(1).max(6).optional(),
   wake_conditions: z.array(wakeConditionSchema).max(3).default([]),
 });
 export type FreeAiOutput = z.infer<typeof freeOutputSchema>;
