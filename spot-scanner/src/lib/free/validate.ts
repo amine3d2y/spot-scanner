@@ -17,7 +17,7 @@ export interface ValidatedFreeSignal {
   conditionsMet: string[]; conditionsMissing: string[];
   reasoning: string; invalidation: string; waitFor: string;
   evidence: string[]; concerns: string[];
-  recheckAfterCandles: number; wakeConditions: FreeAiOutput["wake_conditions"];
+  recheckAfterCandles?: number; wakeConditions: FreeAiOutput["wake_conditions"];
 }
 export type FreeValidationResult = { ok: true; signal: ValidatedFreeSignal } | { ok: false; reason: string };
 
@@ -31,7 +31,7 @@ export function validateFreeOutput(
   const { regime, anchors, candles, minRr } = input;
   const policy = freeModePolicy(regime);
   if (!policy.newSignals) return { ok: false, reason: "حالة السوق RISKY: لا يسمح بإشارات FREE" };
-  if (!policy.allowedStrategies.includes(ai.strategy)) return { ok: false, reason: `التصنيف ${ai.strategy} غير مسموح في حالة ${regime}` };
+  if (ai.verdict === "BUY_ZONE" && !policy.allowedStrategies.includes(ai.strategy)) return { ok: false, reason: `التصنيف ${ai.strategy} غير مسموح في حالة ${regime}` };
   const confidence = regime === "BEAR" && ai.strategy === "REVERSAL"
     ? Math.min(ai.confidence, LOW_CONFIDENCE_CAP) : ai.confidence;
   const common = {
