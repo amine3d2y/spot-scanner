@@ -26,8 +26,6 @@ export interface FreePipelineDeps {
   store: FreeSignalStore; ai: AiClient; model: string;
   prompt: { version: string; system: string };
   regime: FreeRegime; minRr: number;
-  /** Inject the existing MAX_RISK_PCT constant; do not duplicate its value here. */
-  maxRiskPct: number;
   dailyCap: number; chartBars?: number;
 }
 export interface FreePipelineResult {
@@ -72,7 +70,6 @@ export async function analyzeFreeSymbol(input: {
           anchors: payload.anchors,
           candles: input.c4h,
           minRr: d.minRr,
-          maxRiskPct: d.maxRiskPct,
         });
         if (!validation.ok) {
           await d.store.complete(id, {
