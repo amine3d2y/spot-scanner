@@ -1,4 +1,4 @@
-export type Strategy = "A" | "B" | "C" | "D";
+export type Strategy = "A" | "B" | "C" | "D" | "E" | "X";
 
 export interface Confirmation {
   tf: "1h";
