@@ -12,7 +12,8 @@ import { toStoredFreeStrategy } from "./strategy-map";
 export class FreeParseError extends Error {
   constructor(message: string) { super(message); this.name = "FreeParseError"; }
 }
-export interface FreeSignalPatch extends ValidatedFreeSignal {
+export interface FreeSignalPatch extends Omit<ValidatedFreeSignal, "strategy"> {
+  strategy: Strategy;
   status: "PENDING" | "NO_TRADE" | "REJECTED";
   aiJson?: Record<string, unknown>;
   rejectReason?: string;
@@ -84,7 +85,7 @@ export async function analyzeFreeSymbol(input: {
     if (error instanceof FreeParseError) {
       // A paid but unusable model response is persisted once; DB errors are not retried as model errors.
       await d.store.complete(id, {
-        status: "REJECTED", verdict: "NO_TRADE", strategy: "OTHER", strategyLabel: "",
+        status: "REJECTED", verdict: "NO_TRADE", strategy: toStoredFreeStrategy("OTHER"), strategyLabel: "",
         confidence: 0, entryLow: null, entryHigh: null, stopLoss: null, t1: null, t2: null, t3: null,
         rr: null, targetsSource: "MODEL", conditionsMet: [], conditionsMissing: [],
         reasoning: "رد النموذج غير مطابق للمخطط.", invalidation: "", waitFor: "",
@@ -108,7 +109,7 @@ export async function analyzeFreeSymbol(input: {
   });
   if (!validation.ok) {
     await d.store.complete(id, {
-      status: "REJECTED", verdict: output.verdict, strategy: output.strategy, strategyLabel: output.strategy_label,
+      status: "REJECTED", verdict: output.verdict, strategy: toStoredFreeStrategy(output.strategy), strategyLabel: output.strategy_label,
       confidence: output.confidence, entryLow: null, entryHigh: null, stopLoss: null, t1: null, t2: null, t3: null,
       rr: null, targetsSource: "MODEL", conditionsMet: output.conditions_met, conditionsMissing: output.conditions_missing,
       reasoning: output.reasoning, invalidation: output.invalidation, waitFor: output.wait_for,
@@ -123,6 +124,7 @@ export async function analyzeFreeSymbol(input: {
   // WATCH has no entry prices and must not occupy the active PENDING tracker state.
   await d.store.complete(id, {
     ...signal,
+    strategy: toStoredFreeStrategy(signal.strategy),
     status: signal.verdict === "BUY_ZONE" ? "PENDING" : "NO_TRADE",
     aiJson: { ...output, _attempts: attempts, targets_source: signal.targetsSource },
   });
