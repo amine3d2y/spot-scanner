@@ -46,20 +46,20 @@ describe("FREE anchors and validation", () => {
   });
   it("rejects invented entry price", () => {
     const out = make({ entry_low: 999999 });
-    const r = validateFreeOutput(out, { regime:"BULL", anchors, candles, minRr:1, maxRiskPct:0.2 });
+    const r = validateFreeOutput(out, { regime:"BULL", anchors, candles, minRr:1 });
     expect(r.ok).toBe(false);
   });
   it("rejects stop above entry", () => {
     const out = make({ stop_loss: candles.at(-1)!.high });
-    const r = validateFreeOutput(out, { regime:"BULL", anchors, candles, minRr:1, maxRiskPct:0.2 });
+    const r = validateFreeOutput(out, { regime:"BULL", anchors, candles, minRr:1 });
     expect(r.ok).toBe(false);
   });
   it("rejects disallowed PULLBACK in BEAR", () => {
-    const r = validateFreeOutput(valid({ strategy:"PULLBACK" }), { regime:"BEAR", anchors, candles, minRr:1, maxRiskPct:0.2 });
+    const r = validateFreeOutput(valid({ strategy:"PULLBACK" }), { regime:"BEAR", anchors, candles, minRr:1 });
     expect(r.ok).toBe(false);
   });
   it("caps BEAR REVERSAL confidence", () => {
-    const r = validateFreeOutput(valid({ strategy:"REVERSAL", confidence:95, verdict:"WATCH" }), { regime:"BEAR", anchors, candles, minRr:1, maxRiskPct:0.2 });
+    const r = validateFreeOutput(valid({ strategy:"REVERSAL", confidence:95, verdict:"WATCH" }), { regime:"BEAR", anchors, candles, minRr:1 });
     expect(r.ok && r.signal.confidence).toBeLessThanOrEqual(65);
   });
 });
