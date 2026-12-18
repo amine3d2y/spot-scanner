@@ -24,7 +24,7 @@ export const verdictEnum = pgEnum("verdict", ["BUY_ZONE", "WATCH", "NO_TRADE"]);
 export const signalStatus = pgEnum("signal_status", [
   "PENDING", "OPEN", "WON", "LOST", "EXPIRED", "REJECTED", "NO_TRADE",
 ]);
-export const scanKind = pgEnum("scan_kind", ["4H", "MOVERS", "OUTCOMES"]);
+export const scanKind = pgEnum("scan_kind", ["4H", "MOVERS", "OUTCOMES", "FREE_4H"]);
 export const scanStatus = pgEnum("scan_status", ["RUNNING", "OK", "FAILED", "SKIPPED"]);
 export const moverClass = pgEnum("mover_class", ["EARLY", "EXTENDED"]);
 export const reviewAction = pgEnum("review_action", ["ENTERED", "IGNORED"]);
@@ -93,6 +93,8 @@ export const scanRuns = pgTable("scan_runs", {
   aiCalls: integer("ai_calls").notNull().default(0),
   status: scanStatus("status").notNull().default("RUNNING"),
   error: text("error"),
+  // FREE_4H runs only: scheduling / prefilter / AI counters (see FreeScanStats). null for every other kind.
+  freeStats: jsonb("free_stats").$type<Record<string, unknown>>(),
 }, (t) => [index("scan_runs_kind_started_idx").on(t.kind, t.startedAt)]);
 
 export const signals = pgTable("signals", {

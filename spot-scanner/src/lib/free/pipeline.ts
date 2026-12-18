@@ -67,6 +67,8 @@ export interface FreeDeps {
   /** Default false: the image never shows levels. */
   drawLevelsInFreeImage?: boolean;
   now?: number;
+  /** Called right after each symbol has been handled (also on failures). Errors are swallowed: bookkeeping never breaks a scan. */
+  onResult?: (r: FreeSymbolResult) => Promise<void>;
   /** Called after a BUY_ZONE/WATCH signal is stored. Errors are swallowed: notifications never break a scan. */
   onSignal?: (info: { id: number; symbol: string; signal: FreeValidatedSignal }) => Promise<void>;
 }
@@ -81,6 +83,8 @@ export interface FreeSymbolResult {
   candleCloseTime: number | null;
   signalId?: number;
   reason?: string;
+  /** Short text for ai_watch.last_reason: the reject reason, or the start of the model's reasoning. */
+  note?: string;
   verdict?: FreeAiOutput["verdict"];
   /** Present whenever the model's reply could be read (also REJECTED): feeds ai_watch scheduling (9C). */
   recheckAfterCandles?: number;
@@ -94,6 +98,7 @@ export interface FreeSummary {
 }
 
 const MIN_CANDLES = 210;
+const shortNote = (t: string) => (t.length > 200 ? `${t.slice(0, 197)}...` : t);
 
 interface FreeAnalysis { output: FreeAiOutput; tokensIn: number; tokensOut: number; attempts: number; rawText: string }
 
@@ -184,7 +189,7 @@ export async function analyzeFreeSymbol(item: FreeItem, d: FreeDeps, budget: { u
       await d.store.complete(id, {
         status: "REJECTED", rejectReason: v.reason, aiJson, verdict: r.output.verdict, confidence: r.output.confidence, reasoning: r.output.reasoning,
       });
-      return out({ status: "REJECTED", signalId: id, reason: v.reason, verdict: r.output.verdict, recheckAfterCandles: recheck, wakeConditions: wake, aiCalls: r.attempts });
+      return out({ status: "REJECTED", signalId: id, reason: v.reason, note: shortNote(`مرفوض: ${v.reason}`), verdict: r.output.verdict, recheckAfterCandles: recheck, wakeConditions: wake, aiCalls: r.attempts });
     }
 
     const g = v.signal;
@@ -201,7 +206,7 @@ export async function analyzeFreeSymbol(item: FreeItem, d: FreeDeps, budget: { u
       try { await d.onSignal({ id, symbol, signal: g }); } catch (err) { console.error("[free] onSignal failed:", err instanceof Error ? err.message : err); }
     }
     return out({
-      status: g.verdict === "NO_TRADE" ? "NO_TRADE" : "PENDING", signalId: id, verdict: g.verdict,
+      status: g.verdict === "NO_TRADE" ? "NO_TRADE" : "PENDING", signalId: id, verdict: g.verdict, note: shortNote(g.reasoning),
       recheckAfterCandles: g.recheckAfterCandles, wakeConditions: g.wakeConditions, aiCalls: r.attempts,
     });
   } catch (e) {
@@ -211,7 +216,7 @@ export async function analyzeFreeSymbol(item: FreeItem, d: FreeDeps, budget: { u
       budget.used += 2;
       await d.store.addUsage(2, 0, 0);
       await d.store.complete(id, { status: "REJECTED", rejectReason: msg });
-      return out({ status: "REJECTED", signalId: id, reason: msg, aiCalls: 2 });
+      return out({ status: "REJECTED", signalId: id, reason: msg, note: shortNote(msg), aiCalls: 2 });
     }
     await d.store.release(id);
     return out({ status: "ERROR", reason: msg, aiCalls: 0 });
@@ -226,6 +231,9 @@ export async function analyzeFreeBatch(items: FreeItem[], d: FreeDeps): Promise<
   for (const item of items) {
     const r = await analyzeFreeSymbol(item, d, budget);
     results.push(r);
+    if (d.onResult) {
+      try { await d.onResult(r); } catch (err) { console.error("[free] onResult failed:", err instanceof Error ? err.message : err); }
+    }
     s.aiCalls += r.aiCalls;
     switch (r.status) {
       case "PENDING": s.analyzed++; s.ok++; break;
