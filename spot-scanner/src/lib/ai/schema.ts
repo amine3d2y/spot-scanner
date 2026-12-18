@@ -18,6 +18,10 @@ export const aiOutputSchema = z.object({
   reasoning: z.string().min(1),
   invalidation: z.string().default(""),
   wait_for: z.string().default(""),
+  /** Item 2: which payload items the model relied on (max 4). Optional so older replies still parse. */
+  evidence: z.array(z.string()).max(4).default([]),
+  /** Item 2: the model's reservations about the setup. Optional, same reason. */
+  concerns: z.array(z.string()).default([]),
 });
 export type AiOutput = z.infer<typeof aiOutputSchema>;
 

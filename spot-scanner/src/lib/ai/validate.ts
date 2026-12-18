@@ -18,6 +18,9 @@ export interface ValidatedSignal {
   reasoning: string;
   invalidation: string;
   waitFor: string;
+  /** Review notes: shown to the person, never used by the validator to accept or reject. */
+  evidence: string[];
+  concerns: string[];
 }
 
 export type ValidationResult = { ok: true; signal: ValidatedSignal } | { ok: false; reason: string };
@@ -48,6 +51,7 @@ export function validateAiOutput(ai: AiOutput, c: Candidate, minRr: number): Val
   const base = {
     verdict: ai.verdict, confidence: ai.confidence, conditionsMet: met, conditionsMissing: missing,
     reasoning: ai.reasoning, invalidation: ai.invalidation, waitFor: ai.wait_for,
+    evidence: ai.evidence, concerns: ai.concerns,
   };
   const cap = c.baseConfidence === "LOW" ? Math.min(ai.confidence, LOW_CONFIDENCE_CAP) : ai.confidence;
 

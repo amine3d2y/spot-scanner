@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ModeBadge from "@/components/ModeBadge";
+import ReviewNotes from "@/components/ReviewNotes";
 import PriceChart from "@/components/PriceChart";
 import ReviewButtons from "@/components/ReviewButtons";
 import { buildOverlay } from "@/lib/chart/model";
@@ -8,6 +9,7 @@ import { getDb } from "@/lib/db/client";
 import { fmtPrice } from "@/lib/format";
 import { getSignal } from "@/lib/signals/queries";
 import { confirmLines, readConfirm1h } from "@/lib/signals/confirm-1h";
+import { readReviewNotes } from "@/lib/signals/review-notes";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +34,7 @@ export default async function SignalPage({ params }: { params: Promise<{ id: str
   const { signal: s, outcome: o, review } = item;
   const overlay = buildOverlay({ ...s, outcome: o }, 4 * 3_600_000 /* signals are on 4H */);
   const c1h = readConfirm1h(s.codeLevels);
+  const notes = readReviewNotes(s.aiJson);
   const trackable = s.verdict === "BUY_ZONE" || s.verdict === "WATCH";
   const timeline = o ? [
     o.enteredZoneAt && ["دخل منطقة الدخول", o.enteredZoneAt],
@@ -102,6 +105,7 @@ export default async function SignalPage({ params }: { params: Promise<{ id: str
 
       <section className="space-y-3 rounded-lg border border-line bg-panel p-4 text-sm leading-7">
         {s.reasoning && <p><span className="font-medium">السبب: </span>{s.reasoning}</p>}
+        <ReviewNotes evidence={notes.evidence} concerns={notes.concerns} />
         {s.invalidation && <p><span className="font-medium text-down">يُبطل الإعداد: </span>{s.invalidation}</p>}
         {s.waitFor && <p><span className="font-medium text-warn">ننتظر: </span>{s.waitFor}</p>}
         {s.rejectReason && <p className="text-down"><span className="font-medium">سبب الرفض: </span>{s.rejectReason}</p>}
