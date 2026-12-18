@@ -4,6 +4,7 @@ import { ema, lastValid } from "../indicators/ema";
 import { rsi } from "../indicators/rsi";
 import { findPivots } from "../indicators/swings";
 import { activeZones, findDemandZones, findFVG, findOrderBlocks, type Zone } from "../detectors/zones";
+import type { WatchPlan } from "./plan-view";
 
 /** Movers are code-only watch items. They are never trade signals. */
 
@@ -25,6 +26,8 @@ export interface MoverDetection {
   class: MoverClass;
   pullbackZone: PullbackZone | null;
   note: string;
+  /** Item 4: filled by scanMovers (see plan.ts), never by evaluateMover. EARLY movers only. */
+  watchPlan?: WatchPlan | null;
 }
 
 export function tierOf(pct: number): MoverTier | null {

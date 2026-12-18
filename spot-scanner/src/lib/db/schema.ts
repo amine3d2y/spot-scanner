@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   date,
 } from "drizzle-orm/pg-core";
+import type { WatchPlan } from "../movers/plan-view";
 
 export const regimeState = pgEnum("regime_state", ["BULL", "NEUTRAL", "BEAR", "RISKY"]);
 export const tradeable = pgEnum("tradeable", ["YES", "CAUTION", "NO"]);
@@ -66,6 +67,8 @@ export const settings = pgTable("settings", {
   prefilterLevel: text("prefilter_level").$type<"OFF" | "LOOSE" | "STRICT">().notNull().default("LOOSE"),
   freeDefaultRecheckCandles: integer("free_default_recheck_candles").notNull().default(2),
   freeMaxRecheckCandles: integer("free_max_recheck_candles").notNull().default(6),
+  // Item 4: model review of Mover watch plans. Off by default.
+  moversAiReview: boolean("movers_ai_review").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -180,6 +183,8 @@ export const movers = pgTable("movers", {
   pullbackZone: jsonb("pullback_zone").$type<{ low: number; high: number; basis?: string } | null>(),
   note: text("note"),
   regimeState: regimeState("regime_state"),
+  // Item 4: code-computed watch plan (EARLY movers only). null => no plan, as before.
+  watchPlan: jsonb("watch_plan").$type<WatchPlan | null>(),
 }, (t) => [index("movers_detected_at_idx").on(t.detectedAt), index("movers_symbol_idx").on(t.symbol)]);
 
 export const alerts = pgTable("alerts", {

@@ -169,6 +169,6 @@ describe("SettingsForm", () => {
     expect(html).toContain("الحد اليومي لاستدعاءات الذكاء الاصطناعي");
     expect(html).toContain("عملة صاعدة");
     expect(html).toContain("تيليجرام");
-    expect((html.match(/type="checkbox"/g) ?? []).length).toBe(8);
+    expect((html.match(/type="checkbox"/g) ?? []).length).toBe(9); // +1: moversAiReview (item 4)
   });
 });

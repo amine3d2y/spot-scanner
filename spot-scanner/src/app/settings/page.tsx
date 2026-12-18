@@ -23,6 +23,7 @@ export default async function SettingsPage() {
           scanTopN: s.scanTopN, scanConcurrency: s.scanConcurrency,
           freeModeEnabled: s.freeModeEnabled, prefilterLevel: s.prefilterLevel, freeDailyAiCap: s.freeDailyAiCap, freeChartBars: s.freeChartBars,
           freeDefaultRecheckCandles: s.freeDefaultRecheckCandles, freeMaxRecheckCandles: s.freeMaxRecheckCandles,
+          moversAiReview: s.moversAiReview,
           fillModel: s.fillModel, feePct: s.feePct, slippagePct: s.slippagePct,
         }} />
       )}

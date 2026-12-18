@@ -8,6 +8,7 @@ export interface SettingsValues {
   // Outcome execution model. Optional so older callers keep compiling; the form falls back to the defaults.
   fillModel?: "MID" | "TOUCH"; feePct?: number; slippagePct?: number;
   scanTopN?: number; scanConcurrency?: number;
+  moversAiReview?: boolean;
   freeModeEnabled?: boolean; prefilterLevel?: PrefilterLevel;
   freeDailyAiCap?: number; freeChartBars?: number; freeDefaultRecheckCandles?: number; freeMaxRecheckCandles?: number;
 }
@@ -90,6 +91,15 @@ export default function SettingsForm({ initial }: { initial: SettingsValues }) {
             <span className="mt-1 block text-xs text-mute">{f.hint}</span>
           </label>
         ))}
+      </fieldset>
+
+      <fieldset className="grid gap-4 rounded-lg border border-line bg-panel p-4">
+        <legend className="px-2 text-sm font-medium">العملات الصاعدة</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={v.moversAiReview ?? false} onChange={(e) => setV({ ...v, moversAiReview: e.target.checked })} className="h-4 w-4 accent-amber" />
+          مراجعة خطط مراقبة العملات الصاعدة بالذكاء الاصطناعي
+        </label>
+        <p className="text-xs leading-6 text-mute">معطّلة افتراضياً. الخطة تُحسب بالكود دائماً؛ عند التفعيل يراجعها النموذج بالمسار نفسه ويُحتسب استهلاكه من الحد اليومي لاستدعاءات الذكاء الاصطناعي.</p>
       </fieldset>
 
       <fieldset className="grid gap-4 rounded-lg border border-line bg-panel p-4 sm:grid-cols-2">

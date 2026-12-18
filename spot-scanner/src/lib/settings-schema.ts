@@ -28,6 +28,7 @@ export const settingsPatchSchema = z.object({
   prefilterLevel: z.enum(PREFILTER_LEVELS),
   freeDefaultRecheckCandles: z.number().int().min(FREE_RECHECK.min).max(FREE_RECHECK.max),
   freeMaxRecheckCandles: z.number().int().min(FREE_RECHECK.min).max(FREE_RECHECK.max),
+  moversAiReview: z.boolean(),
   telegramEnabled: z.boolean(),
   fillModel: z.enum(["MID", "TOUCH"]),
   feePct: z.number().min(0).max(1),

@@ -1,5 +1,6 @@
 import { fmtPrice } from "../format";
 import { confirmLines, type Confirm1h } from "../signals/confirm-1h";
+import { planLabel, type WatchPlan } from "../movers/plan-view";
 import { MODE_LABEL, type SignalMode } from "../signals/mode";
 
 export type AlertType = "NEW_SIGNAL" | "ENTRY_ZONE" | "TARGET_HIT" | "STOP_HIT" | "NEW_MOVER" | "REGIME_CHANGE";
@@ -20,7 +21,7 @@ export interface SignalView {
   /** Present => ONE alert for both modes instead of two. */
   agreement?: Agreement | null;
 }
-export interface MoverView { symbol: string; window: string; changePct: number; tier: number; class: "EARLY" | "EXTENDED"; rvol: number | null; pullbackZone: { low: number; high: number } | null }
+export interface MoverView { symbol: string; window: string; changePct: number; tier: number; class: "EARLY" | "EXTENDED"; rvol: number | null; pullbackZone: { low: number; high: number } | null; watchPlan?: WatchPlan | null }
 
 export interface Msg { title: string; body: string }
 
@@ -62,12 +63,19 @@ export const stopHit = (symbol: string, price: number): Msg => ({
   body: `الوقف عند ${fmtPrice(price)}. الإعداد لم يعد صالحاً.`,
 });
 
+const planLines = (p: WatchPlan): string[] => [
+  planLabel(p),
+  `الدخول: ${fmtPrice(p.entryLow)} – ${fmtPrice(p.entryHigh)} · الوقف: ${fmtPrice(p.stopLoss)}`,
+  `الأهداف: ${fmtPrice(p.t1)} / ${fmtPrice(p.t2)} / ${fmtPrice(p.t3)} · RR: ${p.rr.toFixed(2)}`,
+];
+
 export const newMover = (m: MoverView): Msg => ({
   title: `${m.class === "EXTENDED" ? "صعود متمدد" : "صعود مبكر"}: ${base(m.symbol)} +${m.changePct.toFixed(1)}%`,
   body: [
     `خلال ${WINDOW[m.window] ?? m.window} · الحجم النسبي ${m.rvol === null ? "—" : m.rvol.toFixed(1) + "×"}`,
     m.class === "EXTENDED" ? "لا تطارد — انتظر تراجعاً." : "راقب فقط.",
     m.pullbackZone ? `منطقة التراجع: ${fmtPrice(m.pullbackZone.low)} – ${fmtPrice(m.pullbackZone.high)}` : "لا توجد منطقة تراجع واضحة.",
+    ...(m.class === "EARLY" && m.watchPlan ? planLines(m.watchPlan) : []),
   ].join("\n"),
 });
 
