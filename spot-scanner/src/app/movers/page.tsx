@@ -1,6 +1,6 @@
 import MoverCard from "@/components/MoverCard";
 import { getLatestRegime } from "@/lib/regime/service";
-import { getRecentMovers } from "@/lib/movers/service";
+import { getRecentMovers } from "@/lib/movers/queries";
 
 export const dynamic = "force-dynamic";
 

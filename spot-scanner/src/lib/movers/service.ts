@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { eq, gte, lt } from "drizzle-orm";
 import { getBinance } from "../binance";
 import type { BinanceClient } from "../binance/client";
 import { getUniverse } from "../binance/universe";
@@ -118,12 +118,6 @@ export async function runMoversScan() {
   }
 }
 
-/** Latest row per symbol within `hours`, strongest first. */
-export async function getRecentMovers(hours = 24) {
-  const rows = await getDb().select().from(movers)
-    .where(and(gte(movers.detectedAt, new Date(Date.now() - hours * 3_600_000))))
-    .orderBy(desc(movers.detectedAt));
-  const seen = new Map<string, (typeof rows)[number]>();
-  for (const r of rows) if (!seen.has(r.symbol)) seen.set(r.symbol, r);
-  return [...seen.values()].sort((a, b) => b.tier - a.tier || b.changePct - a.changePct);
-}
+// Re-exported for existing callers. Web pages must import it from "./queries" directly: this file pulls in the AI review
+// (chart rendering, @napi-rs/canvas), which must never end up in the Next.js bundle.
+export { getRecentMovers } from "./queries";
