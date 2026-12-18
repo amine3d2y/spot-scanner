@@ -8,12 +8,13 @@ import { lastClosed4hBoundary } from "../candles/closed";
 import type { Candle } from "../candles/types";
 import { getDb } from "../db/client";
 import { scanRuns, signals } from "../db/schema";
+import { getAlertDeps, notifyNewSignal, type NewSignalInfo } from "../alerts/notify";
 import type { AnyDb } from "../db/types";
 import { getEnv } from "../env";
 import { getLatestRegime } from "../regime/service";
 import { getSettings } from "../settings";
 import { SCAN_CONCURRENCY_MAX, SCAN_TOP_N_MAX } from "../settings-schema";
-import { analyzeFreeBatch, type FreeItem, type FreeSignalStore, type FreeSummary, type FreeSymbolResult } from "./pipeline";
+import { analyzeFreeBatch, type FreeDeps, type FreeItem, type FreeSignalStore, type FreeSummary, type FreeSymbolResult } from "./pipeline";
 import { prefilterSymbol, type PrefilterLevel, type PrefilterReason } from "./prefilter";
 import { freeModePolicy } from "./policy";
 import { loadFreePrompt } from "./prompt";
@@ -119,7 +120,29 @@ async function mapLimit<T, R>(items: T[], concurrency: number, fn: (x: T) => Pro
   return out;
 }
 
-export interface FreeScanOptions { ai?: AiClient; client?: BinanceClient; store?: FreeSignalStore }
+export interface FreeScanOptions {
+  ai?: AiClient; client?: BinanceClient; store?: FreeSignalStore;
+  /** Overrides the default alert wiring (NEW_SIGNAL with the same thresholds as CODE_REVIEW). Tests pass their own. */
+  onSignal?: FreeDeps["onSignal"];
+}
+
+/**
+ * NEW_SIGNAL alert for a stored FREE signal: same thresholds, cooldown and 1H-confirmation lines as CODE_REVIEW, and one
+ * merged "اتفاق الوضعين" alert when CODE_REVIEW already found a BUY_ZONE for the symbol (see findAgreement).
+ */
+export function freeSignalAlert(db: AnyDb, regimeState: string): NonNullable<FreeDeps["onSignal"]> {
+  return async ({ id, symbol, signal: g }) => {
+    if (g.entryLow === null || g.entryHigh === null || g.stopLoss === null || g.t1 === null || g.t2 === null || g.t3 === null) return;
+    // The 1H confirmation was stored with the signal (code_levels.confirmation), so the alert can show it.
+    const [row] = await db.select({ codeLevels: signals.codeLevels }).from(signals).where(eq(signals.id, id));
+    const info: NewSignalInfo = {
+      id, verdict: g.verdict, symbol, strategy: g.dbStrategy ?? "X", strategyName: g.strategyName, confidence: g.confidence,
+      rr: g.rr, entryLow: g.entryLow, entryHigh: g.entryHigh, stopLoss: g.stopLoss, t1: g.t1, t2: g.t2, t3: g.t3,
+      regimeState, codeLevels: row?.codeLevels ?? undefined, mode: "FREE",
+    };
+    await notifyNewSignal(await getAlertDeps(), info);
+  };
+}
 
 /** Wraps a store to total the tokens of this run (the DB only keeps per-day totals). */
 function tallyStore(inner: FreeSignalStore, t: { tokensIn: number; tokensOut: number }): FreeSignalStore {
@@ -208,6 +231,7 @@ export async function runFreeScan4h(opts: FreeScanOptions = {}) {
       minRr: settings.minRr, dailyCap: settings.freeDailyAiCap, chartBars: settings.freeChartBars,
       defaultRecheckCandles: settings.freeDefaultRecheckCandles, maxRecheckCandles: settings.freeMaxRecheckCandles,
       onResult,
+      onSignal: opts.onSignal ?? freeSignalAlert(db, regime.state),
     });
     applySummary(stats, summary, tally);
     await finish("OK", { symbolsScanned: loaded.length, candidates: ranked.length, aiCalls: summary.aiCalls });

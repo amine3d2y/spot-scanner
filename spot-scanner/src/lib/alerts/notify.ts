@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne } from "drizzle-orm";
 import type { Ticker } from "../binance/types";
 import { getDb } from "../db/client";
 import { signalReviews, signals } from "../db/schema";
@@ -6,6 +6,7 @@ import { getEnv } from "../env";
 import type { OutcomeEvent } from "../outcomes/tracker";
 import { getSettings } from "../settings";
 import { isAlertableSignal, readConfirm1h } from "../signals/confirm-1h";
+import type { SignalMode } from "../signals/mode";
 import { dispatchAlert, type DispatchDeps } from "./dispatcher";
 import * as M from "./messages";
 import { sendTelegram } from "./telegram";
@@ -27,17 +28,49 @@ export async function safeNotify(name: string, fn: () => Promise<unknown>) {
 
 const tg = (m: M.Msg) => M.telegramText(m, process.env.APP_URL);
 
-export interface NewSignalInfo extends Omit<M.SignalView, "confirm1h"> {
+export interface NewSignalInfo extends Omit<M.SignalView, "confirm1h" | "agreement"> {
   id: number; verdict: "BUY_ZONE" | "WATCH" | "NO_TRADE";
+  /** Which mode produced it. Absent => CODE_REVIEW. */
+  mode?: SignalMode;
   /** The candidate as stored in signals.code_levels (carries the 1H confirmation). */
   codeLevels?: unknown;
 }
 
-/** BUY_ZONE signals (and WATCH held back only by 1H) at or above the configured confidence page the user. */
+const LIVE_STATUSES = ["PENDING", "OPEN", "WON", "LOST", "EXPIRED"] as const;
+
+/**
+ * Did the OTHER mode also produce a BUY_ZONE for this symbol within the cooldown, strong enough to alert on its own
+ * (same confidence threshold)? Rejected / NO_TRADE rows never count. Only BUY_ZONE agrees with BUY_ZONE.
+ */
+export async function findAgreement(d: DispatchDeps, s: Pick<NewSignalInfo, "symbol" | "verdict" | "mode">): Promise<M.Agreement | null> {
+  if (s.verdict !== "BUY_ZONE") return null;
+  const since = new Date((d.now ?? Date.now)() - d.settings.cooldownMinutes * 60_000);
+  const rows = await d.db.select().from(signals)
+    .where(and(
+      eq(signals.symbol, s.symbol), ne(signals.mode, s.mode ?? "CODE_REVIEW"), eq(signals.verdict, "BUY_ZONE"),
+      inArray(signals.status, [...LIVE_STATUSES]), gte(signals.createdAt, since),
+    ))
+    .orderBy(desc(signals.confidence), desc(signals.createdAt))
+    .limit(5);
+  const other = rows.find((r) => (r.confidence ?? 0) >= d.settings.minConfidenceAlert);
+  return other ? { mode: other.mode, strategy: other.strategy, strategyName: other.strategyName, confidence: other.confidence } : null;
+}
+
+/**
+ * BUY_ZONE signals (and WATCH held back only by 1H) at or above the configured confidence page the user.
+ * Both modes share ONE cooldown key per symbol; when the other mode agrees (see findAgreement) the single alert says so.
+ */
 export async function notifyNewSignal(d: DispatchDeps, s: NewSignalInfo) {
   if (!isAlertableSignal(s.verdict, s.codeLevels) || (s.confidence ?? 0) < d.settings.minConfidenceAlert) return null;
-  const m = M.newSignal({ ...s, confirm1h: readConfirm1h(s.codeLevels) });
+  const m = M.newSignal({ ...s, confirm1h: readConfirm1h(s.codeLevels), agreement: await findAgreement(d, s) });
   return dispatchAlert({ type: "NEW_SIGNAL", symbol: s.symbol, signalId: s.id, ...m, key: s.symbol, mode: "cooldown", telegramText: tg(m) }, d);
+}
+
+/** Sends alerts held back during the 4H job (see runScan4h `deferAlerts`). One failing alert never blocks the rest. */
+export async function flushNewSignalAlerts(infos: NewSignalInfo[]) {
+  if (!infos.length) return;
+  const d = await getAlertDeps();
+  for (const info of infos) await safeNotify("new-signal", () => notifyNewSignal(d, info));
 }
 
 /** Movers are frequent: alert for 10%+ moves, or 5%+ EARLY moves on strong volume (RVOL >= 2). */

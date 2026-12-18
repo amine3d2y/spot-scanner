@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { SignalListItem } from "@/lib/signals/queries";
 import ReviewButtons from "./ReviewButtons";
 import { fmtPrice } from "@/lib/format";
+import ModeBadge from "./ModeBadge";
 
 const STATUS: Record<string, { t: string; c: string }> = {
   PENDING: { t: "بانتظار الدخول", c: "text-warn" }, OPEN: { t: "مفتوحة", c: "text-amber" },
@@ -24,7 +25,8 @@ export default function SignalHistoryCard({ item }: { item: SignalListItem }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="num text-lg font-semibold">{s.symbol.replace(/USDT$/, "")}<span className="text-mute">/USDT</span>
-            <span className="ms-2 rounded bg-raised px-2 py-0.5 text-xs font-sans text-mute">سيناريو {s.strategy}</span></p>
+            <span className="ms-2 rounded bg-raised px-2 py-0.5 text-xs font-sans text-mute">سيناريو {s.strategy}</span>
+            <span className="ms-2"><ModeBadge mode={s.mode} /></span></p>
           <p className="text-xs text-mute">{fmtDate(s.createdAt)}{s.verdict ? ` · ${VERDICT[s.verdict]}` : ""}{s.confidence !== null ? ` · ثقة ${s.confidence}` : ""}</p>
         </div>
         <div className="text-end">

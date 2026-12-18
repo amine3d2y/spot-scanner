@@ -2,6 +2,7 @@ import Link from "next/link";
 import { fmtPrice } from "@/lib/format";
 import type { SignalListItem } from "@/lib/signals/queries";
 import { readConfirm1h } from "@/lib/signals/confirm-1h";
+import ModeBadge from "./ModeBadge";
 
 /** Compact card for the home page; the full view is /signals/[id]. */
 export default function SignalCard({ item }: { item: SignalListItem }) {
@@ -14,6 +15,7 @@ export default function SignalCard({ item }: { item: SignalListItem }) {
           <div>
             <p className="num text-lg font-semibold">{s.symbol.replace(/USDT$/, "")}<span className="text-mute">/USDT</span></p>
             <p className="text-xs text-mute">سيناريو {s.strategy}{s.strategyName ? ` — ${s.strategyName}` : ""}</p>
+            <p className="mt-1"><ModeBadge mode={s.mode} /></p>
           </div>
           <div className="text-end">
             <p className="num text-xl font-bold text-amber">{s.confidence ?? "—"}</p>

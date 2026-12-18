@@ -1,3 +1,4 @@
+import { modeLabel } from "../signals/mode";
 import type { SignalListItem } from "../signals/queries";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : "");
@@ -18,6 +19,8 @@ const COLUMNS: Array<[string, (i: SignalListItem) => unknown]> = [
   ["r_result", (i) => i.outcome?.rResult], ["duration_min", (i) => i.outcome?.durationMinutes],
   ["max_favorable_pct", (i) => i.outcome?.maxFavorablePct], ["max_adverse_pct", (i) => i.outcome?.maxAdversePct],
   ["closed_at", (i) => iso(i.outcome?.closedAt)], ["review", (i) => i.review?.action], ["review_note", (i) => i.review?.note],
+  // Appended last so the position of every older column stays the same for tools that read the CSV by index.
+  ["mode", (i) => i.signal.mode], ["mode_label", (i) => modeLabel(i.signal.mode)],
 ];
 
 export function toCsv(items: SignalListItem[]): string {
@@ -34,7 +37,7 @@ export function toJson(items: SignalListItem[]): string {
 export function toText(items: SignalListItem[]): string {
   return items.map(({ signal: s, outcome: o, review: r }) => {
     const L = [
-      `#${s.id} ${s.symbol} · سيناريو ${s.strategy}${s.strategyName ? ` (${s.strategyName})` : ""} · ${s.createdAt.toISOString()}`,
+      `#${s.id} ${s.symbol} · سيناريو ${s.strategy}${s.strategyName ? ` (${s.strategyName})` : ""} · الوضع: ${modeLabel(s.mode)} · ${s.createdAt.toISOString()}`,
       `الحالة: ${s.status}${s.verdict ? ` · القرار: ${s.verdict}` : ""}${s.confidence !== null ? ` · الثقة: ${s.confidence}` : ""} · السوق: ${s.regimeState ?? "-"}${s.reducedRisk ? " (مخاطرة مخفّضة)" : ""}`,
     ];
     if (s.entryLow !== null) {

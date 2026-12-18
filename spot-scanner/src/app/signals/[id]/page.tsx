@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ModeBadge from "@/components/ModeBadge";
 import PriceChart from "@/components/PriceChart";
 import ReviewButtons from "@/components/ReviewButtons";
 import { buildOverlay } from "@/lib/chart/model";
@@ -45,7 +46,7 @@ export default async function SignalPage({ params }: { params: Promise<{ id: str
 
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="num text-2xl font-semibold">{s.symbol.replace(/USDT$/, "")}<span className="text-mute">/USDT</span></h1>
+          <h1 className="num text-2xl font-semibold">{s.symbol.replace(/USDT$/, "")}<span className="text-mute">/USDT</span><span className="ms-3 align-middle"><ModeBadge mode={s.mode} /></span></h1>
           <p className="mt-1 text-sm text-mute">
             سيناريو {s.strategy}{s.strategyName ? ` — ${s.strategyName}` : ""} · {fmt(s.createdAt)}
             {s.regimeState ? ` · السوق ${STATE[s.regimeState] ?? s.regimeState}` : ""}{s.reducedRisk ? " (مخاطرة مخفّضة)" : ""}

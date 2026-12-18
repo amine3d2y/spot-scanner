@@ -14,7 +14,7 @@ import { getLatestRegime } from "../regime/service";
 import { regimePolicy } from "../regime/score";
 import { getSettings } from "../settings";
 import { SCAN_CONCURRENCY_MAX, SCAN_TOP_N_MAX } from "../settings-schema";
-import { getAlertDeps, notifyNewSignal } from "../alerts/notify";
+import { getAlertDeps, notifyNewSignal, type NewSignalInfo } from "../alerts/notify";
 import { analyzeCandidates, type PipelineItem } from "./pipeline";
 import { createDbStore } from "./store";
 
@@ -49,7 +49,14 @@ export async function collectCandidates(
   return { items: perSymbol.flat(), scanned, failed };
 }
 
-export interface Scan4hOptions { ai?: AiClient; client?: BinanceClient }
+export interface Scan4hOptions {
+  ai?: AiClient; client?: BinanceClient;
+  /**
+   * When given, NEW_SIGNAL alerts are pushed here instead of being sent. The worker sends them after the FREE scan, so a
+   * symbol both modes like gets ONE "اتفاق الوضعين" alert. The caller MUST flush the list (flushNewSignalAlerts).
+   */
+  deferAlerts?: NewSignalInfo[];
+}
 
 export async function runScan4h(opts: Scan4hOptions = {}) {
   const db = getDb();
@@ -94,11 +101,13 @@ export async function runScan4h(opts: Scan4hOptions = {}) {
       dailyCap: settings.dailyAiCap,
       onSignal: async ({ id, candidate: c, signal: g }) => {
         if (g.entryLow === null || g.entryHigh === null || g.stopLoss === null || g.t1 === null || g.t2 === null || g.t3 === null) return;
-        await notifyNewSignal(await getAlertDeps(), {
+        const info: NewSignalInfo = {
           id, verdict: g.verdict, symbol: c.symbol, strategy: c.strategy, strategyName: c.strategyName, confidence: g.confidence,
           rr: g.rr, entryLow: g.entryLow, entryHigh: g.entryHigh, stopLoss: g.stopLoss, t1: g.t1, t2: g.t2, t3: g.t3, regimeState: regime.state,
-          codeLevels: c,
-        });
+          codeLevels: c, mode: "CODE_REVIEW",
+        };
+        if (opts.deferAlerts) { opts.deferAlerts.push(info); return; }
+        await notifyNewSignal(await getAlertDeps(), info);
       },
     });
     await finish("OK", { symbolsScanned: scanned, candidates: items.length, aiCalls: summary.aiCalls });

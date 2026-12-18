@@ -62,13 +62,14 @@ function BiasTable({ cmp, byStrategy }: { cmp: Comparison; byStrategy: Array<[st
 }
 
 const REVIEW_LABEL = { ENTERED: "دخلتُ", IGNORED: "تجاهلتُ", NONE: "بلا مراجعة" } as const;
-const STRATEGY_LABEL: Record<string, string> = { A: "A — Pullback", B: "B — Sweep", C: "C — Breakout", D: "D — انعكاس" };
+const STRATEGY_LABEL: Record<string, string> = { A: "A — Pullback", B: "B — Sweep", C: "C — Breakout", D: "D — انعكاس", E: "E — ارتداد (حر)", X: "X — أخرى (حر)" };
 
-export default function StatsPanel({ stats }: { stats: Stats }) {
+/** `title`/`id` let the history page show one panel per mode (the modes are never mixed in one panel). */
+export default function StatsPanel({ stats, title = "الإحصائيات", id = "stats-h" }: { stats: Stats; title?: string; id?: string }) {
   const o = stats.overall, f = stats.funnel;
   return (
-    <section aria-labelledby="stats-h" className="space-y-4">
-      <h2 id="stats-h" className="text-lg font-semibold">الإحصائيات</h2>
+    <section aria-labelledby={id} className="space-y-4">
+      <h2 id={id} className="text-lg font-semibold">{title}</h2>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         {[
           ["صفقات منتهية", String(o.n)],
